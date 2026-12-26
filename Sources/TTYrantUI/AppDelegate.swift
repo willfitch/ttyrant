@@ -423,6 +423,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: "Start Fresh")
         ShellIntegration.standard.log("launch after no quit, tabs=\(tabs)")
         NSApp.activate(ignoringOtherApps: true)
+        // Once more with the dialog up, as in `bringToFront`: this early in the
+        // launch the first is turned down, and the dialog stays behind other apps.
+        RunLoop.main.perform(inModes: [.modalPanel]) {
+            MainActor.assumeIsolated {
+                NSApp.activate(ignoringOtherApps: true)
+                alert.window.makeKeyAndOrderFront(nil)
+            }
+        }
         guard alert.runModal() != .alertFirstButtonReturn else { return state }
         let aside = url.deletingLastPathComponent().appendingPathComponent("state.unrestored.json")
         try? FileManager.default.removeItem(at: aside)
