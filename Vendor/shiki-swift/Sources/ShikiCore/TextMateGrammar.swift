@@ -249,16 +249,23 @@ public final class Grammar:
         )
     }
 
+    /// TTYrant: the most that going down one rule's lists went into, and the
+    /// most patterns that gave.
+    public private(set) var mostListsFollowed = 0
+    public private(set) var widestList = 0
+
     /// TTYrant: how deep its rules were in each other when they were compiled.
     public var deepestRulesInside: Int { ruleFactory.deepestRulesInside }
 
     /// Compiles the root descriptor before collecting injections. This order
     /// is observable in rule IDs and matches the renderer/worker determinism
     /// guarantee in `vscode-textmate`.
-    @discardableResult
+    ///
     /// TTYrant: throws for a grammar that cannot be read with, each time:
-    /// one with rules too deep in each other, or with a rule that only lists
-    /// others in its own list. Reading with those ended the process.
+    /// one with rules too deep in each other, with a rule that only lists
+    /// others in its own list, or with one that lists too many through the
+    /// rules it lists. Reading with those ended the process, or took minutes.
+    @discardableResult
     public func prepareForTokenization() throws -> RuleID {
         if let unusable {
             throw unusable
@@ -283,7 +290,10 @@ public final class Grammar:
             var id = 1
             while let rule = rule(with: id) {
                 if let list = rule as? IncludeOnlyRule {
-                    try list.collectPatterns(self, into: RegExpSourceList())
+                    let found = RegExpSourceList()
+                    try list.collectPatterns(self, into: found)
+                    mostListsFollowed = max(mostListsFollowed, found.listsFollowed)
+                    widestList = max(widestList, found.count)
                 }
                 id += 1
             }

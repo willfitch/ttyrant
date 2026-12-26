@@ -9,6 +9,8 @@ public enum GrammarError: Error, Equatable, CustomStringConvertible {
     case unreadable(String)
     /// Its rules go deeper into each other than any real grammar's.
     case tooDeep
+    /// A rule lists more rules, through those it lists, than any real grammar's.
+    case tooWide
     /// A rule that only lists others is in its own list, by whatever way.
     case includesItself
     case badPattern(String)
@@ -17,6 +19,7 @@ public enum GrammarError: Error, Equatable, CustomStringConvertible {
         switch self {
         case .unreadable(let reason): "it cannot be read: \(reason)"
         case .tooDeep: "its rules go too deep into each other"
+        case .tooWide: "a rule of it lists too many others"
         case .includesItself: "a rule of it includes itself in a loop"
         case .badPattern(let reason): "a pattern of it is wrong: \(reason)"
         }
@@ -66,6 +69,9 @@ public final class GrammarSyntax: LineSyntax {
     private let registry: TextMateRegistry
     /// How deep its rules are in each other, of `GrammarDepthLimit.most`.
     public var deepestRules: Int { grammar.deepestRulesInside }
+    /// The most lists that going down one of its rules goes into, and the
+    /// most patterns that gives.
+    public var widest: (lists: Int, patterns: Int) { (grammar.mostListsFollowed, grammar.widestList) }
     private var kinds: [String: ScopeKind] = [:]
     private var hasLogged = false
 
@@ -95,11 +101,13 @@ public final class GrammarSyntax: LineSyntax {
         do {
             // Compiles every rule, and throws for what would end the process
             // when read with: `Vendor/shiki-swift/VENDORED.md`.
-            _ = try grammar.prepareForTokenization()
+            try grammar.prepareForTokenization()
         } catch TextMateRuleError.includeLoop {
             throw GrammarError.includesItself
         } catch TextMateRuleError.rulesTooDeep, TextMateRuleError.listsTooDeep {
             throw GrammarError.tooDeep
+        } catch TextMateRuleError.listsTooWide {
+            throw GrammarError.tooWide
         } catch {
             throw GrammarError.unreadable(String(describing: error))
         }
@@ -289,4 +297,7 @@ public enum GrammarDepthLimit {
     /// On this the library gave out between 1,000 and 1,500 rules in a debug
     /// build, and between 4,000 and 5,000 in a release build.
     static let stack = 8 << 20
+    /// The lists that going down one rule may go into. Shiki's grammars go
+    /// into 139 at most.
+    public static let mostListsFollowed = RegExpSourceList.mostListsFollowed
 }

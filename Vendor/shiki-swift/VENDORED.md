@@ -57,12 +57,20 @@ The changes to what is left are marked `TTYrant:` where they are:
   (`TextMateRuleError.includeLoop`), and so are such rules more than 64 in
   each other (`.listsTooDeep`): `IncludeOnlyRule.collectPatterns` keeps the
   way down to it in `RegExpSourceList.openLists`.
+- **A rule that goes into more than 5,000 lists is an error**
+  (`.listsTooWide`), counted in `RegExpSourceList.listsFollowed`. A rule in
+  two lists is gone into twice, so rules that each list the next one twice
+  cost 2 to the power of how many there are: with 22 the first line read
+  took ten seconds, inside one compile, where a line's time is not looked
+  at. Shiki's grammars go into 139 at most, for 500 patterns at most
+  (`Grammar.mostListsFollowed`, `Grammar.widestList`).
 - **Rules more than 400 in each other are an error** (`.rulesTooDeep`):
   `RuleFactory.getCompiledRuleID` counts how deep it is, leaves a rule past
   that empty, and says so in `isTooDeep`. `Grammar.deepestRulesInside` is how
   deep a grammar went.
-- **`Grammar.prepareForTokenization` throws** for those three, each time it is
-  called, having compiled every rule and gone down every list once. So does
+- **`Grammar.prepareForTokenization` throws** for those four, each time it is
+  called, having compiled every rule and gone down every list once. That
+  costs the rules times 5,000 at the very most. So does
   `stateForTokenizingLine`, which calls it.
 - **Where the tokenizer found its own state wrong it throws**
   (`TextMateStateError.broken`, nine places in `TextMateTokenizer.swift`), as

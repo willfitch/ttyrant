@@ -34,6 +34,9 @@ public enum TextMateRuleError: Error, Equatable, CustomStringConvertible {
     case includeLoop(RuleID)
     /// Such rules are in each other deeper than `RegExpSourceList.mostLists`.
     case listsTooDeep
+    /// Going down a rule's lists goes into more than
+    /// `RegExpSourceList.mostListsFollowed` of them.
+    case listsTooWide
     /// Rules are in each other deeper than `RuleFactory.mostRulesInside`.
     case rulesTooDeep
     case missingRoot
@@ -54,6 +57,8 @@ public enum TextMateRuleError: Error, Equatable, CustomStringConvertible {
             "Rule \(ruleID) only lists other rules, and is in its own list"
         case .listsTooDeep:
             "Rules that only list other rules are too deep in each other"
+        case .listsTooWide:
+            "A rule lists too many other rules, through the rules it lists"
         case .rulesTooDeep:
             "Rules are too deep in each other"
         case .missingRoot:
@@ -550,6 +555,12 @@ public final class RegExpSourceList {
     // its own list. Real grammars have 11 in each other at most.
     public static let mostLists = 64
     var openLists: [RuleID] = []
+    // TTYrant: how many such rules were gone into for this list. One that is
+    // in two lists is gone into twice, so lists of two that each have the
+    // next twice cost 2 to the power of how many there are: 22 of them took
+    // ten seconds, for the first line read. Real grammars go into 139 at most.
+    public static let mostListsFollowed = 5000
+    public internal(set) var listsFollowed = 0
 
     public var count: Int { items.count }
 
@@ -939,6 +950,10 @@ public final class IncludeOnlyRule: Rule, RuleWithPatterns {
         }
         guard output.openLists.count < RegExpSourceList.mostLists else {
             throw TextMateRuleError.listsTooDeep
+        }
+        output.listsFollowed += 1
+        guard output.listsFollowed <= RegExpSourceList.mostListsFollowed else {
+            throw TextMateRuleError.listsTooWide
         }
         output.openLists.append(id)
         defer { output.openLists.removeLast() }
