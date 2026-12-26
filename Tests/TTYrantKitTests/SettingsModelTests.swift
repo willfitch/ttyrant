@@ -220,6 +220,17 @@ import Testing
         #expect(bad.scrollbackLines == 5_000 && !bad.problems.isEmpty)
     }
 
+    @Test func savingTheHistoryIsOffUntilTurnedOn() {
+        var appearance = Appearance()
+        #expect(!appearance.savesScrollback && !appearance.fileIsBroken)
+        appearance.savesScrollback = true
+        #expect(Appearance(json: appearance.encoded()) == appearance)
+        #expect(!appearance.withDefaultTerminal.savesScrollback)
+        // Off, but not by the user's choice.
+        let broken = Appearance(json: Data(#"{"scrollback": {"save": true},"#.utf8))
+        #expect(!broken.savesScrollback && broken.fileIsBroken)
+    }
+
     @Test func unlimitedScrollbackKeepsTheNumberForLater() {
         var appearance = Appearance()
         #expect(appearance.scrollbackLimit == 5_000)

@@ -1304,9 +1304,6 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
             settings: pane?.savedSettings)
     }
 
-    /// How much of a closed pane's scrollback is kept to draw again.
-    static let closedTabLines = 2000
-
     /// A tab about to close, as it would be saved, to reopen later.
     private func closedTab(_ id: TabID) -> ClosedTab? {
         guard let workspace = layout.workspaces.first(where: { $0.tabs.contains { $0.id == id } }),
@@ -1315,7 +1312,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
         let tab = workspace.tabs[index]
         var transcripts: [PaneID: String] = [:]
         for id in tab.panes {
-            transcripts[id] = (panes[id] as? TerminalPane)?.engine.transcript(maxLines: Self.closedTabLines)
+            transcripts[id] = (panes[id] as? TerminalPane)?.historyToReopen
         }
         return ClosedTab(
             tab: tab, panes: tab.panes.map { savedPane($0, logging: false) }, workspace: workspace.id, index: index,
@@ -1391,9 +1388,11 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
         if let kind = was?.kind {
             ShellIntegration.standard.log("launch pane=\(id.rawValue.uuidString) unknown kind=\(kind)")
         }
+        let appearance = app?.appearance ?? Appearance()
         return TerminalPane(
-            id: id, directory: was?.directory, appearance: app?.appearance ?? Appearance(),
-            startupCommand: was?.kind == nil ? was?.resumeCommand : nil, replaying: transcript)
+            id: id, directory: was?.directory, appearance: appearance,
+            startupCommand: was?.kind == nil ? was?.resumeCommand : nil, replaying: transcript,
+            history: transcript == nil && appearance.savesScrollback ? app?.history.replay(id.rawValue.uuidString) : nil)
     }
 
     /// Fills a new window from a saved one: its workspaces, tabs and splits,
@@ -2100,6 +2099,16 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
         if workspacesModel.selected != layout.selectedWorkspace { workspacesModel.selected = layout.selectedWorkspace }
         let accent = layout.workspace(layout.selectedWorkspace)?.color?.nsColor
         if tabBar.accent != accent { tabBar.accent = accent }
+    }
+
+    /// The terminals whose history can be saved. One that is still being
+    /// drawn from its file keeps that file.
+    var historySources: [TerminalHistoryStore.Source] {
+        layout.workspaces.flatMap(\.panes).compactMap { id in
+            guard let pane = panes[id] as? TerminalPane, !pane.isReplaying else { return nil }
+            return TerminalHistoryStore.Source(
+                pane: id.rawValue.uuidString, beforePrompt: pane.runsClaude, read: pane.engine.historyReader())
+        }
     }
 
     /// The panes with a Claude session in front, as the system sees it: the

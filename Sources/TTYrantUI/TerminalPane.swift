@@ -1,4 +1,5 @@
 import AppKit
+import os
 import SwiftTermEngine
 import TerminalEngine
 import TTYrantKit
@@ -74,18 +75,38 @@ final class TerminalPane: NSObject, Pane, TerminalEngineDelegate {
     /// place. Set by the app; a test's panes leave the disk alone.
     static var beforeStart: () -> Void = {}
 
+    /// Told of each pane that closes. Set by the app.
+    static var didClose: (PaneID) -> Void = { _ in }
+
     /// Typed at the shell's first prompt, then forgotten.
     private var startupCommand: String?
     /// Whether Return is pressed after it.
     private let runsStartupCommand: Bool
 
+    private let id: PaneID
+    /// Where the shell is started, which is where it is until it runs.
+    private let startDirectory: String?
+    /// The terminal's size, once it has told it.
+    private var size: (columns: Int, rows: Int)?
+    /// True once it is closed, or cleared while its history is drawn, for
+    /// the thread that draws it.
+    private let stopsReplay = OSAllocatedUnfairLock(initialState: false)
+    /// While its saved history is drawn. The shell starts after that, so
+    /// until then nothing takes what is typed.
+    private(set) var isReplaying = false
+    private var isClosed = false
+
     /// `replaying` is a closed pane's transcript (see `TerminalEngine.transcript`):
-    /// drawn first, under a mark, so a reopened tab looks as it was left.
+    /// drawn first, so a reopened tab looks as it was left. `history` is the
+    /// same from a file, which can be long: it is drawn in the background.
     /// `extraEnvironment` is for this shell alone, and is not kept.
     init(
         id: PaneID, directory: String?, appearance: Appearance, startupCommand: String? = nil,
-        runsStartupCommand: Bool = true, extraEnvironment: [String: String] = [:], replaying transcript: String? = nil
+        runsStartupCommand: Bool = true, extraEnvironment: [String: String] = [:], replaying transcript: String? = nil,
+        history: (@Sendable (_ feed: (ArraySlice<UInt8>) -> Bool) -> Void)? = nil
     ) {
+        self.id = id
+        startDirectory = directory
         // The one line that picks the emulator.
         engine = SwiftTermEngine(cursor: appearance.terminalCursor)
         self.startupCommand = startupCommand
@@ -101,12 +122,42 @@ final class TerminalPane: NSObject, Pane, TerminalEngineDelegate {
             padded.window?.makeFirstResponder(engine.view)
         }
         apply(appearance)
-        if let transcript {
-            engine.feed(Array((transcript + "\u{1b}[0;2m— reopened —\u{1b}[0m\r\n").utf8)[...])
+        if let history {
+            replay(history) { [weak self] in self?.start(extraEnvironment: extraEnvironment) }
+        } else {
+            if let transcript { engine.feed(Array(transcript.utf8)[...]) }
+            start(extraEnvironment: extraEnvironment)
         }
-        start(id: id, directory: directory, extraEnvironment: extraEnvironment)
-        if startupCommand != nil {
-            Task { [weak self] in await Self.runStartupCommandUnannounced(in: { self }) }
+    }
+
+    /// How long drawing the history may take before a spinner says so.
+    private static let quietReplay = Duration.milliseconds(300)
+
+    /// Draws the history, once the window has given the terminal its size.
+    private func replay(
+        _ history: @escaping @Sendable (_ feed: (ArraySlice<UInt8>) -> Bool) -> Void, then start: @escaping () -> Void
+    ) {
+        isReplaying = true
+        Task { [weak self, engine, stopsReplay] in
+            let spinner = Task { [weak self] in
+                try await Task.sleep(for: Self.quietReplay)
+                self?.padded.showsSpinner = true
+            }
+            await Task.detached(priority: .userInitiated) {
+                history { bytes in
+                    guard !stopsReplay.withLock({ $0 }) else { return false }
+                    engine.feed(bytes)
+                    return true
+                }
+            }.value
+            spinner.cancel()
+            guard let self else { return }
+            padded.showsSpinner = false
+            isReplaying = false
+            guard !isClosed else { return }
+            // Cleared meanwhile.
+            if stopsReplay.withLock({ $0 }) { engine.clear() }
+            start()
         }
     }
 
@@ -147,7 +198,10 @@ final class TerminalPane: NSObject, Pane, TerminalEngineDelegate {
         send(text: runsStartupCommand ? command + "\r" : command)
     }
 
-    private func start(id: PaneID, directory: String?, extraEnvironment: [String: String]) {
+    private func start(extraEnvironment: [String: String]) {
+        if startupCommand != nil {
+            Task { [weak self] in await Self.runStartupCommandUnannounced(in: { self }) }
+        }
         Self.beforeStart()
         var environment = ProcessInfo.processInfo.environment
         environment["TERM"] = "xterm-256color"
@@ -158,11 +212,12 @@ final class TerminalPane: NSObject, Pane, TerminalEngineDelegate {
         let shell = environment["SHELL"] ?? "/bin/zsh"
         environment = ShellIntegration.standard.environment(environment, shell: shell, paneID: id.rawValue.uuidString)
         environment.merge(extraEnvironment) { $1 }
-        let launch = PTYProcess.Launch(
+        var launch = PTYProcess.Launch(
             executable: shell,
             arguments: ShellIntegration.standard.arguments(shell: shell),
             environment: environment,
-            directory: Self.existing(directory) ?? NSHomeDirectory())
+            directory: Self.existing(startDirectory) ?? NSHomeDirectory())
+        if let size { (launch.columns, launch.rows) = size }
         do {
             // Output is parsed on its own queue: on the main one a flood (a
             // big `cat`, a busy agent) stalled typing and drawing in every pane.
@@ -192,7 +247,7 @@ final class TerminalPane: NSObject, Pane, TerminalEngineDelegate {
 
     /// Where the shell is now: what it reported, or what the kernel says.
     var currentDirectory: String? {
-        reportedDirectory ?? process?.currentDirectory
+        reportedDirectory ?? process?.currentDirectory ?? (isReplaying ? startDirectory : nil)
     }
 
     /// True while a command is running in the shell.
@@ -219,6 +274,12 @@ final class TerminalPane: NSObject, Pane, TerminalEngineDelegate {
         padded.edgeColor = background
     }
 
+    /// How much of a closed pane's scrollback is kept to draw again.
+    static let closedTabLines = 2_000
+
+    /// What to draw again when its tab is closed and reopened.
+    var historyToReopen: String? { engine.transcript(maxLines: Self.closedTabLines, beforePrompt: runsClaude) }
+
     func send(text: String) {
         process?.write(Array(text.utf8)[...])
     }
@@ -236,14 +297,18 @@ final class TerminalPane: NSObject, Pane, TerminalEngineDelegate {
     }
 
     func clear() {
+        if isReplaying { stopsReplay.withLock { $0 = true } }
         engine.clear()
         // Form feed makes the shell, or a full-screen program, draw itself again.
         process?.write([0x0c])
     }
 
     func terminate() {
+        isClosed = true
+        stopsReplay.withLock { $0 = true }
         onTerminate?()
         process?.terminate()
+        Self.didClose(id)
     }
 
     // MARK: TerminalEngineDelegate
@@ -253,6 +318,7 @@ final class TerminalPane: NSObject, Pane, TerminalEngineDelegate {
     }
 
     func terminalEngine(_ engine: any TerminalEngine, didResizeTo columns: Int, rows: Int) {
+        size = (columns, rows)
         process?.resize(columns: columns, rows: rows)
     }
 
@@ -401,6 +467,28 @@ final class PaddedView: NSView {
     var onBroadcastChipClick: (() -> Void)?
     private var chip: BroadcastChip?
 
+    /// Over the content, while the terminal's history is drawn.
+    var showsSpinner = false {
+        didSet {
+            guard showsSpinner != oldValue else { return }
+            spinner?.removeFromSuperview()
+            spinner = nil
+            guard showsSpinner else { return }
+            let spinner = NSProgressIndicator()
+            spinner.style = .spinning
+            spinner.controlSize = .large
+            spinner.wantsLayer = true
+            // Over the terminal's own layer, as the focus ring is.
+            spinner.layer?.zPosition = 2
+            spinner.setAccessibilityLabel("Loading the terminal’s history")
+            addSubview(spinner)
+            spinner.startAnimation(nil)
+            self.spinner = spinner
+            needsLayout = true
+        }
+    }
+    private(set) var spinner: NSProgressIndicator?
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
@@ -429,6 +517,12 @@ final class PaddedView: NSView {
     override func layout() {
         super.layout()
         content?.frame = bounds.insetBy(dx: min(contentInset, bounds.width / 2), dy: min(contentInset, bounds.height / 2))
+        if let spinner {
+            let size = spinner.fittingSize
+            spinner.frame = NSRect(
+                x: (bounds.midX - size.width / 2).rounded(), y: (bounds.midY - size.height / 2).rounded(),
+                width: size.width, height: size.height)
+        }
         paintEdge()
         // Rounded and held off the edge, so that the island's own rounded
         // corners do not cut into it.

@@ -8,7 +8,7 @@ public struct ClosedTab: Equatable, Sendable {
     public var workspace: WorkspaceID
     public var index: Int
     /// What each terminal pane showed, with its colors, to draw again. Kept
-    /// in memory only: scrollback holds secrets often enough.
+    /// in memory only, also when the history of open terminals is saved.
     public var transcripts: [PaneID: String]
 
     public init(

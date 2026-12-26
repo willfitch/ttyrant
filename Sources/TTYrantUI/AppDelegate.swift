@@ -34,6 +34,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let accounts = AccountStore()
     /// The panels every window has, and which of them are off.
     let panels: PanelStore
+    /// What the open terminals show, saved for the next launch when the user wants that.
+    let history = TerminalHistoryStore()
+    /// `savesScrollback` as it was last acted on.
+    private var savedHistory = false
+    private var ticksToHistory = 0
     private lazy var settings = SettingsWindowController(
         keybindings: store, appearance: appearanceStore, accounts: accounts, agents: agents, plugins: plugins,
         openFile: { [weak self] url in self?.openInTextEditor(url) },
@@ -104,6 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             for controller in controllers { controller.apply(appearance) }
             applyDatabaseIdleTime()
+            applyHistorySetting()
             agents.pullWatch.isOn = appearance.agentTellsPullRequestNews
             // Turned off, a plugin that runs must not keep the token.
             if gitHubFellBack != appearance.gitHubFallsBackToCLI {
@@ -200,12 +206,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         lastDocks = state?.lastDocks
         let restored = (state?.windows ?? []).filter { restoreWindow($0) }
         if restored.isEmpty { openWindow() }
+        TerminalPane.didClose = { [history] in history.remove($0.rawValue.uuidString) }
+        savedHistory = appearance.savesScrollback
+        if savedHistory {
+            history.keep(only: Set(controllers.flatMap { $0.layout.panes.map(\.rawValue.uuidString) }))
+        } else if !appearance.fileIsBroken {
+            history.removeAll()
+        }
         // From here on the state is kept while running, so that a crash or
         // a kill costs a few seconds of changes and not the whole session.
         let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.saveState(quitting: false)
+                self.ticksToHistory += 1
+                if self.ticksToHistory % 6 == 0 { self.saveHistory(quitting: false) }
                 self.integration.check()
                 self.reportIntegrationProblem()
                 self.agents.look(atPanesRunningClaude: self.controllers.flatMap(\.panesRunningClaude))
@@ -306,6 +321,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         agents.saveNow(synchronously: true)
         saveState(quitting: true)
+        saveHistory(quitting: true)
         appearanceStore.flush()
         connections.stop()
         macros.stop()
@@ -327,6 +343,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             source.setEventHandler { [weak self] in
                 MainActor.assumeIsolated {
                     self?.saveState(quitting: true)
+                    self?.saveHistory(quitting: true)
                     self?.plugins.stopForQuit()
                 }
                 exit(0)
@@ -358,6 +375,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             savedState = state
         } catch {
             NSLog("Could not save the windows: \(error)")
+        }
+    }
+
+    /// Saves what is new in the terminals, every 30 seconds and at the quit.
+    private func saveHistory(quitting: Bool) {
+        guard appearance.savesScrollback else { return }
+        let sources = controllers.flatMap(\.historySources)
+        if quitting { history.saveNow(sources) } else { history.save(sources) }
+    }
+
+    /// Saves the history at once when that is turned on, and deletes it when
+    /// it is turned off. Not when the config file has a mistake in it, or is
+    /// being saved by an editor just now: that reads as off, too.
+    private func applyHistorySetting() {
+        guard appearance.savesScrollback != savedHistory else { return }
+        savedHistory = appearance.savesScrollback
+        guard !savedHistory else { return saveHistory(quitting: false) }
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            if !appearance.savesScrollback, !appearance.fileIsBroken { history.removeAll() }
         }
     }
 

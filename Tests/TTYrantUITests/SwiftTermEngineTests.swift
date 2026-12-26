@@ -193,7 +193,7 @@ import TerminalEngine
         #expect(SwiftTermEngine().transcript(maxLines: 100) == nil)
         // Only the last lines are kept.
         let last = try #require(engine.transcript(maxLines: 1))
-        #expect(last == "\u{1b}[0m界 wide\u{1b}[0m\r\n")
+        #expect(last == "界 wide\r\n")
     }
 
     /// Three commands, each with a prompt mark and more output than fits:

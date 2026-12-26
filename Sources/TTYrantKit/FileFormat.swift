@@ -288,6 +288,8 @@ extension FileFormat {
     public static let pluginRun = FileFormat(name: "running plugin")
     /// `plugins/blanks/<id>.json`: what a plugin filled the blanks of its ticket patterns with.
     public static let pluginBlanks = FileFormat(name: "ticket patterns")
+    /// The first line of `history/<pane>.history`: what a terminal showed.
+    public static let history = FileFormat(name: "terminal history")
     /// `state.json`: the windows and panes to open with next time.
     public static let state = FileFormat(
         name: "saved windows",

@@ -45,10 +45,15 @@ public protocol TerminalEngine: AnyObject, Sendable {
     func setDrawsBoldText(_ drawsBold: Bool)
     /// Whether a selection made with the mouse is copied as soon as it is made.
     func setCopiesOnSelect(_ copies: Bool)
-    /// The main screen's last `maxLines` lines above the cursor, with their
-    /// colors, as output that draws them again when fed back. Nil when
-    /// there is nothing.
-    func transcript(maxLines: Int) -> String?
+    /// The main screen's last `maxLines` lines, with their colors, as output
+    /// that draws them again when fed back. It ends above the cursor, or
+    /// above a prompt that waits for a command; with `beforePrompt` above the
+    /// last prompt, whatever came after it. Nil when there is nothing.
+    func transcript(maxLines: Int, beforePrompt: Bool) -> String?
+    /// Reads the same bit by bit, to save it while the terminal works. For
+    /// any thread: it holds output up only for a moment at a time, and it
+    /// does not keep the engine.
+    func historyReader() -> HistoryReader
     /// How many lines are kept above the screen, nil for all of them. Fewer
     /// than there are drops the oldest.
     func setScrollback(_ lines: Int?)
@@ -149,4 +154,8 @@ public protocol TerminalEngineDelegate: AnyObject {
     func terminalEngine(_ engine: any TerminalEngine, didRequestOpenDirectory path: String)
     /// The user right-clicked: the menu to show, or nil for none.
     func terminalEngine(_ engine: any TerminalEngine, menuFor context: TerminalMenuContext) -> NSMenu?
+}
+
+extension TerminalEngine {
+    public func transcript(maxLines: Int) -> String? { transcript(maxLines: maxLines, beforePrompt: false) }
 }
