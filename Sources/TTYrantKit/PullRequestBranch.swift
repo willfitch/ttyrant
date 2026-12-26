@@ -195,11 +195,12 @@ final class SSHHosts: Sendable {
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         process.standardInput = FileHandle.nullDevice
+        let exit = ProcessExit(of: process)
         guard (try? process.run()) != nil else { return nil }
         let limit = DispatchWorkItem { process.terminate() }
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 5, execute: limit)
         let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
+        exit.wait()
         limit.cancel()
         guard process.terminationReason == .exit, process.terminationStatus == 0 else { return nil }
         return String(decoding: data, as: UTF8.self).split(separator: "\n")

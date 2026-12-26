@@ -60,13 +60,14 @@ public struct ShellCommand: Equatable, Sendable {
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = errors
+        let exit = ProcessExit(of: process)
         do {
             try process.run()
         } catch {
             return Outcome(status: -1, errorTail: "Could not start \(shell): \(error.localizedDescription)")
         }
         let data = errors.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
+        exit.wait()
         let lines = String(decoding: data, as: UTF8.self)
             .split(separator: "\n", omittingEmptySubsequences: true)
             .suffix(Self.errorTailLines)

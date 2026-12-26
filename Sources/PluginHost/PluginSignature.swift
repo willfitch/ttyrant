@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import TTYrantKit
 
 /// Who signed a plugin's programs, as Apple vouches for it. It says who made
 /// the plugin, not that it is safe.
@@ -103,6 +104,7 @@ enum Tool {
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
+        let exit = ProcessExit(of: process)
         try process.run()
         if let timeLimit {
             DispatchQueue.global().asyncAfter(deadline: .now() + timeLimit) {
@@ -110,7 +112,7 @@ enum Tool {
             }
         }
         let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
+        exit.wait()
         return (process.terminationStatus, String(decoding: data, as: UTF8.self))
     }
 }

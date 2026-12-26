@@ -112,13 +112,14 @@ public struct GitHubCLI: Sendable {
         process.standardOutput = output
         process.standardError = withErrors ? output : FileHandle.nullDevice
         process.standardInput = FileHandle.nullDevice
+        let exit = ProcessExit(of: process)
         guard (try? process.run()) != nil else { return nil }
         let run = Run(patience: patience)
         // Read to the end also when nobody waits any more: a full pipe would
         // hold `gh` up. On a thread of its own, as that may take forever.
         Thread.detachNewThread {
             let data = output.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
+            exit.wait()
             ended()
             run.end(process.terminationStatus, data)
         }
