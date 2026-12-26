@@ -123,12 +123,12 @@ public struct SavedState: Equatable, Codable, Sendable {
     }
 
     public func save(to url: URL = Self.standardURL) throws {
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try PrivateFiles.createFolder(at: url.deletingLastPathComponent())
         let existing = FileFormat.state.read(try? Data(contentsOf: url))
         guard existing.status.allowsWriting else { throw NotSavedOver(status: existing.status) }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try FileFormat.state.stamped(encoder.encode(self)).write(to: url, options: .atomic)
+        try PrivateFiles.write(FileFormat.state.stamped(encoder.encode(self)), to: url)
     }
 }
 

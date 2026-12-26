@@ -89,6 +89,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setDockIcon()
+        // First, as an older version left them open to other accounts.
+        for folder in [ShellIntegration.standard.root, KeybindingStore.fileURL.deletingLastPathComponent()] {
+            try? PrivateFiles.restrict(folder)
+            Task.detached(priority: .utility) { PrivateFiles.restrictAll(in: folder) }
+        }
         searchPanel.onOpened = { [weak self] in self?.markFound($0) }
         store.onChange = { [weak self] in self?.keybindingsChanged() }
         store.start()

@@ -2,13 +2,11 @@ import Foundation
 import TTYrantKit
 
 /// A config file that is read at start, read again whenever something else
-/// changes it, and written when the app changes it.
+/// changes it, and written when the app changes it. Only the user can read it.
 @MainActor
 final class WatchedFile {
     let url: URL
     let format: FileFormat
-    /// Readable and writable by its owner only, as are the files saved over it.
-    let isPrivate: Bool
     private let onChange: (Data?) -> Void
 
     private var directorySource: DispatchSourceFileSystemObject?
@@ -22,18 +20,17 @@ final class WatchedFile {
 
     /// `onChange` gets the file's contents at the current version and
     /// without the version field, or nil when there is no file.
-    init(url: URL, format: FileFormat, isPrivate: Bool = false, onChange: @escaping (Data?) -> Void) {
+    init(url: URL, format: FileFormat, onChange: @escaping (Data?) -> Void) {
         self.url = url
         self.format = format
-        self.isPrivate = isPrivate
         self.onChange = onChange
     }
 
     func start() {
         let directory = url.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        // A file an earlier build saved open to every account is closed now.
-        restrict()
+        try? PrivateFiles.createFolder(at: directory)
+        // Saved by an earlier build or by an editor, it may be open to every account.
+        try? PrivateFiles.restrict(url)
         // Editors that save by replacing the file change the directory, not the file.
         directorySource = watch(directory.path, events: [.write])
         reload()
@@ -52,8 +49,7 @@ final class WatchedFile {
     func ensureExists(initial: Data) {
         flush()
         guard !FileManager.default.fileExists(atPath: url.path) else { return }
-        try? format.stamped(initial).write(to: url)
-        restrict()
+        try? PrivateFiles.write(format.stamped(initial), to: url)
     }
 
     /// Saves soon. A run of edits, such as dragging in a color picker, is one save.
@@ -78,18 +74,11 @@ final class WatchedFile {
         let directory = url.deletingLastPathComponent()
         if !FileManager.default.fileExists(atPath: directory.path) {
             // Deleted since the start, and the watch on it went with it.
-            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try? PrivateFiles.createFolder(at: directory)
             directorySource?.cancel()
             directorySource = watch(directory.path, events: [.write])
         }
-        try? stamped.write(to: url, options: .atomic)
-        // An atomic write puts a new file in place, made with the default permissions.
-        restrict()
-    }
-
-    private func restrict() {
-        guard isPrivate, FileManager.default.fileExists(atPath: url.path) else { return }
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        try? PrivateFiles.write(stamped, to: url)
     }
 
     private func reload() {

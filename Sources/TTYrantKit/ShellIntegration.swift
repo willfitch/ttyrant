@@ -74,7 +74,7 @@ public struct ShellIntegration: Sendable {
     /// other threads and the session hook write there too. The lock keeps it
     /// out of a trim.
     func appendToRestoreLog(_ text: String) {
-        let file = open(restoreLog.path, O_WRONLY | O_APPEND | O_CREAT | O_EXLOCK | O_CLOEXEC, 0o644)
+        let file = open(restoreLog.path, O_WRONLY | O_APPEND | O_CREAT | O_EXLOCK | O_CLOEXEC, 0o600)
         guard file >= 0 else { return }
         let handle = FileHandle(fileDescriptor: file, closeOnDealloc: true)
         try? handle.write(contentsOf: Data(text.utf8))
@@ -192,11 +192,11 @@ public struct ShellIntegration: Sendable {
     public func install() throws {
         let manager = FileManager.default
         for file in files {
-            try manager.createDirectory(at: file.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try PrivateFiles.createFolder(at: file.url.deletingLastPathComponent())
             if (try? String(contentsOf: file.url, encoding: .utf8)) != file.contents {
                 try file.contents.write(to: file.url, atomically: true, encoding: .utf8)
             }
-            try manager.setAttributes([.posixPermissions: file.executable ? 0o755 : 0o644], ofItemAtPath: file.url.path)
+            try manager.setAttributes([.posixPermissions: file.executable ? 0o700 : 0o600], ofItemAtPath: file.url.path)
         }
     }
 
@@ -446,6 +446,8 @@ public struct ShellIntegration: Sendable {
         # running there, so TTYrant can resume it after a restart. It prints
         # nothing: what a SessionStart hook prints goes into Claude's context.
 
+        # Its files are for the user alone.
+        umask 077
         root=$(cd "$(dirname "$0")/.." && pwd -P)
         echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) hook $1 pane=${TTYRANT_PANE_ID:-none}" >>"$root/restore.log"
         [ -n "$TTYRANT_PANE_ID" ] || exit 0

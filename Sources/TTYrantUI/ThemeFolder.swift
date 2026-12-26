@@ -21,7 +21,7 @@ final class ThemeFolder {
     }
 
     func start() {
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        try? PrivateFiles.createFolder(at: url)
         // Editors that save by replacing a file change the folder, not the file.
         folderSource = watch(url.path, events: [.write])
         reload()
@@ -53,8 +53,8 @@ final class ThemeFolder {
         guard format.allowsWriting(over: try? Data(contentsOf: file)) else { return false }
         do {
             if let data = theme.encoded() {
-                try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-                try format.stamped(data).write(to: file, options: .atomic)
+                try PrivateFiles.createFolder(at: url)
+                try PrivateFiles.write(format.stamped(data), to: file)
             } else if FileManager.default.fileExists(atPath: file.path) {
                 try FileManager.default.removeItem(at: file)
             }

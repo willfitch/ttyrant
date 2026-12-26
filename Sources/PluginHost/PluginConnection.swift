@@ -1,6 +1,7 @@
 import Foundation
 import os
 import PluginKit
+import TTYrantKit
 
 /// One run of a plugin: started by the first call, over when its process is.
 ///
@@ -312,7 +313,7 @@ public final class PluginConnection: @unchecked Sendable {
                 api: plugin.manifest.api, app: appVersion, dataFolder: dataFolder.path,
                 settings: newerSettings ?? settings, accounts: knownAccounts)
             let command = try plugin.command(interpreters: interpreters)
-            try FileManager.default.createDirectory(atPath: greeting.dataFolder, withIntermediateDirectories: true)
+            try PrivateFiles.createFolder(at: dataFolder)
             let process = try PluginProcess(
                 command: command, environment: Self.environment(), directory: plugin.folder.path, queue: queue,
                 onOutput: { [weak self] in self?.received($0) },

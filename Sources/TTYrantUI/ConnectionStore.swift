@@ -167,7 +167,7 @@ final class ConnectionStore {
     func start() {
         guard let fileURL, file == nil else { return }
         // Host and user names are no secrets, but no other account needs them.
-        let file = WatchedFile(url: fileURL, format: .connections, isPrivate: true) { [weak self] data in
+        let file = WatchedFile(url: fileURL, format: .connections) { [weak self] data in
             self?.loaded(SavedConnections(json: data))
         }
         self.file = file

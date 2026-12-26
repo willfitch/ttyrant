@@ -1,4 +1,5 @@
 import Foundation
+import TTYrantKit
 
 /// A plugin's log file: what it prints as errors, and what the host has to
 /// say of it. A plugin that never stops printing can fill neither the disk
@@ -63,7 +64,7 @@ public final class PluginLog: @unchecked Sendable {
 
     private func write(_ data: Data) {
         let files = FileManager.default
-        try? files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? PrivateFiles.createFolder(at: url.deletingLastPathComponent())
         if let size = try? files.attributesOfItem(atPath: url.path)[.size] as? Int, size + data.count > self.size {
             try? files.removeItem(at: previousURL)
             try? files.moveItem(at: url, to: previousURL)

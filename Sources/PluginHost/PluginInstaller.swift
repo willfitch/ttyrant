@@ -55,7 +55,7 @@ public struct PluginInstaller: Sendable {
     public func examine(_ archive: URL, taken: Set<String> = []) throws -> PluginPackage {
         let staging = folders.incoming.appendingPathComponent(UUID().uuidString, isDirectory: true)
         do {
-            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+            try PrivateFiles.createFolder(at: staging)
             let folder = try unpack(archive, in: staging)
             let plugin = try Plugin(folder: folder)
             guard let logo = plugin.logo(), isPicture(logo) else {
@@ -91,8 +91,8 @@ public struct PluginInstaller: Sendable {
         guard unpacked.status == 0 else {
             throw PluginManifest.Problem("The archive could not be unpacked. It may be damaged or have a password.")
         }
-        // A folder without these could be neither checked nor removed.
-        _ = try Tool.run("/bin/chmod", ["-R", "u+rwX", staging.path])
+        // A folder without the first could be neither checked nor removed. The rest is as for all the app keeps.
+        _ = try Tool.run("/bin/chmod", ["-R", "u+rwX,go-rwx", staging.path])
 
         // What Finder adds to the archives it makes.
         try? FileManager.default.removeItem(at: staging.appendingPathComponent("__MACOSX"))
@@ -174,9 +174,9 @@ public struct PluginInstaller: Sendable {
         let receipt = try JSONEncoder().encode(Receipt(developer: package.developer))
         let receiptFile = folder.appendingPathComponent(Self.receiptName)
         try? files.removeItem(at: receiptFile)
-        try FileFormat.pluginInstall.stamped(receipt).write(to: receiptFile, options: .atomic)
+        try PrivateFiles.write(FileFormat.pluginInstall.stamped(receipt), to: receiptFile)
 
-        try files.createDirectory(at: folders.installed, withIntermediateDirectories: true)
+        try PrivateFiles.createFolder(at: folders.installed)
         let place = folders.installed.appendingPathComponent(package.plugin.manifest.id, isDirectory: true)
         // An update trades places with the old one in one step, which then goes with the rest.
         let how = files.fileExists(atPath: place.path) ? UInt32(RENAME_SWAP) : UInt32(RENAME_EXCL)

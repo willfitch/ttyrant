@@ -11,7 +11,7 @@ public enum ContactCard {
     /// Writes the card to a folder of its own in `directory`.
     public static func write(email: String, in directory: URL = FileManager.default.temporaryDirectory) throws -> URL {
         let folder = directory.appending(path: "ttyrant-contact-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try PrivateFiles.createFolder(at: folder)
         let file = folder.appending(path: "Contact.vcf")
         try Data(vCard(email: email).utf8).write(to: file)
         return file
