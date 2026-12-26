@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 import Testing
-import SwiftTerm
+@testable import SwiftTerm
 @testable import SwiftTermEngine
 import TerminalEngine
 
@@ -596,6 +596,31 @@ import TerminalEngine
         engine.setScrollback(5_000)
         feed(engine, (0..<1_000).map { "more \($0)" })
         #expect(engine.lineReader()().contains { $0.text == "line 750" })
+    }
+
+    /// Command-K, and what `clear` sends. The second engine has dropped lines
+    /// before, so its list no longer starts at its first place.
+    @Test(arguments: [1_000, 300], [true, false])
+    func clearingFreesTheLines(scrollback: Int, isCommandK: Bool) throws {
+        let engine = engine(scrollback: scrollback)
+        feed(engine, (0..<700).map { "line \($0)" })
+        let view = try #require(engine.view as? TerminalView)
+        final class Seen { weak var line: BufferLine?; init(_ line: BufferLine) { self.line = line } }
+        let seen = view.withTerminal { terminal in
+            (0..<terminal.normalBuffer.yBase).map { Seen(terminal.normalBuffer.lines[$0]) }
+        }
+        #expect(seen.count >= 300 && seen.allSatisfy { $0.line != nil })
+
+        if isCommandK { engine.clear() } else { engine.feed(ArraySlice("\u{1b}[3J\u{1b}[H\u{1b}[2J".utf8)) }
+        // A frame being drawn may hold those that were on screen, never all.
+        #expect(seen.count { $0.line != nil } <= view.withTerminal { $0.rows })
+        #expect(engine.lineReader()().allSatisfy { $0.text.isEmpty })
+
+        feed(engine, (0..<700).map { "new \($0)" })
+        let after = engine.lineReader()().map(\.text).filter { !$0.isEmpty }
+        #expect(after.first == "new 699" && after.contains("new 450") && !after.contains { $0.hasPrefix("line") })
+        engine.view.setFrameSize(NSSize(width: 300, height: 400))
+        #expect(engine.lineReader()().contains { $0.text == "new 699" })
     }
 
     /// Reading while output floods in on another thread.

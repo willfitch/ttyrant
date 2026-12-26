@@ -43,6 +43,8 @@ upstream has no public API for.
 - Making the scrollback smaller leaves the saved cursor's row alone and counts
   the dropped lines as trimmed (`Buffer.changeHistorySize`). Upstream moves
   the saved cursor up, so leaving a full-screen program put it on the wrong row.
+- Clearing the scrollback frees its lines (`CircularBufferLineList.trimStart`).
+  Upstream keeps them in memory until new output takes their places.
 - A sideways swipe reaches a program that asked for the mouse, as wheel left and
   right, with each gesture held to one axis (`Mac/TTYrantWheelAxis.swift`).
   Upstream ignores sideways travel on the Mac.
