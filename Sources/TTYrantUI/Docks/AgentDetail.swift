@@ -723,7 +723,7 @@ private struct PullRequestList: View {
         if !fold.folded.isEmpty {
             Button { isOpen.toggle() } label: {
                 HStack(spacing: 4) {
-                    IconView(isOpen ? .chevronDown : .chevronRight, size: 12)
+                    FoldArrow(isOpen: isOpen, isLit: isHovered)
                     Text(fold.line).monospacedDigit()
                 }
                 .foregroundStyle(Color.part(isHovered ? .text : .faintText))
@@ -733,7 +733,7 @@ private struct PullRequestList: View {
             .textSelection(.disabled)
             .onHover { isHovered = $0 }
             .help(isOpen ? "Collapse" : "Expand")
-            .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
+            .foldState(isOpen: isOpen)
             if isOpen { rows(fold.folded).padding(.leading, 16) }
         }
     }

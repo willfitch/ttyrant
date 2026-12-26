@@ -286,4 +286,16 @@ private struct OneTableDriver: DatabaseDriver {
         #expect(opened == 0)
         #expect(!model.expanded.contains("s/app/shop/Tables/orders"))
     }
+
+    /// The database, the schema and the folder are open, the table is not. A
+    /// column's hidden arrow is not told of.
+    @Test func anArrowTellsWhetherItsRowIsOpen() async throws {
+        let view = try #require(window.contentView)
+        func states() -> [String] { accessibilityValues("Contents", in: view) }
+        await withAccessibility {
+            await wait { states() == ["Expanded", "Expanded", "Expanded", "Collapsed"] }
+            model.expanded.insert("s/app/shop/Tables/orders")
+            await wait { states() == ["Expanded", "Expanded", "Expanded", "Expanded"] }
+        }
+    }
 }

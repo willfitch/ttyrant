@@ -366,16 +366,17 @@ private struct Chevron: View {
             model.onTakeKeyboard()
             model.toggle(row)
         } label: {
-            IconView(row.isOpen ? .chevronDown : .chevronRight, size: 12)
+            FoldArrow(isOpen: row.isOpen)
                 .frame(width: 12, height: 18)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Color.part(.secondaryText))
         .opacity(row.canOpen ? 1 : 0)
         .disabled(!row.canOpen)
         .help(row.isOpen ? "Collapse" : "Expand")
-        .accessibilityLabel(row.isOpen ? "Collapse" : "Expand")
+        .accessibilityLabel("Contents")
+        .foldState(isOpen: row.isOpen)
+        .accessibilityHidden(!row.canOpen)
     }
 }
 
