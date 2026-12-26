@@ -72,7 +72,7 @@ enum SettingsIndex {
         named(.appearance, "Cursor", ["Shape", "Style"]),
         named(.appearance, "App font", ["Font", "Size"]),
         named(.terminal, "Selection", ["Copy text as soon as it is selected"]),
-        named(.terminal, "Scrollback", ["Unlimited", "Lines to keep"]),
+        named(.terminal, "Scrollback", ["Unlimited", "Lines to keep", "Save the history of open terminals"]),
         named(.git, "Changes", [
             "List untracked files", "Ask before discarding changes", "Check the commit message's line lengths",
         ]),

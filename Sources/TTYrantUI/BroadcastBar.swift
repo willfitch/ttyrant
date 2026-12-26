@@ -12,8 +12,13 @@ final class BroadcastChip: NSView {
     var onClick: (() -> Void)?
 
     var number = 0 {
-        didSet { label.stringValue = "\(number)" }
+        didSet {
+            label.stringValue = "\(number)"
+            describe()
+        }
     }
+    /// The pane's.
+    var title = "" { didSet { describe() } }
     var isTarget = true {
         didSet { if isTarget != oldValue { paintChrome() } }
     }
@@ -34,6 +39,8 @@ final class BroadcastChip: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    private func describe() { setAccessibilityLabel(title.isEmpty ? "Pane \(number)" : "Pane \(number), \(title)") }
+
     override var intrinsicContentSize: NSSize { Self.size }
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -42,6 +49,10 @@ final class BroadcastChip: NSView {
     override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {
         if bounds.contains(convert(event.locationInWindow, from: nil)) { onClick?() }
+    }
+    override func accessibilityPerformPress() -> Bool {
+        onClick?()
+        return true
     }
 
     override func layout() {
@@ -169,7 +180,7 @@ final class BroadcastBar: NSView, NSTextFieldDelegate {
             chip.number = pane.number
             chip.isTarget = pane.isTarget
             chip.toolTip = pane.title
-            chip.setAccessibilityLabel("Pane \(pane.number), \(pane.title)")
+            chip.title = pane.title
             chip.onClick = { [weak self] in self?.onToggle?(pane.id) }
             if chipStack.arrangedSubviews.firstIndex(of: chip) != index {
                 chip.removeFromSuperview()

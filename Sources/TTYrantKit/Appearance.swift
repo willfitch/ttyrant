@@ -148,6 +148,12 @@ public struct Appearance: Equatable, Sendable {
     public var scrollbackIsUnlimited = false
     /// How many lines a terminal keeps, or nil for all of them.
     public var scrollbackLimit: Int? { scrollbackIsUnlimited ? nil : scrollbackLines }
+    /// Whether what terminals show is saved, to bring it back with them at
+    /// the next launch. Off at first: it can have secrets in it.
+    public var savesScrollback = false
+    /// Whether the config file could not be read at all. The settings are the
+    /// defaults then, which is not what the user chose.
+    public var fileIsBroken = false
     public static let defaultScrollbackLines = 5_000
     public static let scrollbackLinesRange = 100...100_000
     public static let backgroundOpacityRange = 0.3...1.0
@@ -220,6 +226,7 @@ public struct Appearance: Equatable, Sendable {
         guard let json, !json.isEmpty else { return }
         guard let object = try? JSONSerialization.jsonObject(with: json) as? [String: Any] else {
             problems.append("The config file is not a JSON object; using the defaults.")
+            fileIsBroken = true
             return
         }
         if let tabs = object["tabs"] as? [String: Any] {
@@ -308,6 +315,7 @@ public struct Appearance: Equatable, Sendable {
                 scrollbackLines = lines
             }
             if let unlimited = scrollback["unlimited"] as? Bool { scrollbackIsUnlimited = unlimited }
+            if let saves = scrollback["save"] as? Bool { savesScrollback = saves }
         }
         if let app = object["app"] as? [String: Any], let font = app["font"] as? [String: Any] {
             if let family = font["family"] as? String, !family.isEmpty { appFontFamily = family }
@@ -382,6 +390,7 @@ public struct Appearance: Equatable, Sendable {
         copy.copyOnSelect = defaults.copyOnSelect
         copy.scrollbackLines = defaults.scrollbackLines
         copy.scrollbackIsUnlimited = defaults.scrollbackIsUnlimited
+        copy.savesScrollback = defaults.savesScrollback
         return copy
     }
 
@@ -504,6 +513,7 @@ public struct Appearance: Equatable, Sendable {
         var scrollback: [String: Any] = [:]
         if scrollbackLines != Self.defaultScrollbackLines { scrollback["lines"] = scrollbackLines }
         if scrollbackIsUnlimited { scrollback["unlimited"] = true }
+        if savesScrollback { scrollback["save"] = true }
         if !scrollback.isEmpty { object["scrollback"] = scrollback }
         if !colors.isEmpty { object["colors"] = colors }
         let data = try? JSONSerialization.data(

@@ -1042,7 +1042,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
         var shown: [BroadcastBar.Pane] = []
         for (index, terminal) in terminals.enumerated() {
             let isTarget = broadcast.isTarget(terminal.id)
-            terminal.pane.broadcastChip = (index + 1, isTarget)
+            terminal.pane.broadcastChip = (index + 1, terminal.pane.title, isTarget)
             terminal.pane.onBroadcastChipClick = { [weak self] in self?.toggleTarget(terminal.id) }
             shown.append(.init(id: terminal.id, number: index + 1, title: terminal.pane.title, isTarget: isTarget))
         }
@@ -1312,9 +1312,6 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
             settings: pane?.savedSettings)
     }
 
-    /// How much of a closed pane's scrollback is kept to draw again.
-    static let closedTabLines = 2000
-
     /// A tab about to close, as it would be saved, to reopen later.
     private func closedTab(_ id: TabID) -> ClosedTab? {
         guard let workspace = layout.workspaces.first(where: { $0.tabs.contains { $0.id == id } }),
@@ -1323,7 +1320,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
         let tab = workspace.tabs[index]
         var transcripts: [PaneID: String] = [:]
         for id in tab.panes {
-            transcripts[id] = (panes[id] as? TerminalPane)?.engine.transcript(maxLines: Self.closedTabLines)
+            transcripts[id] = (panes[id] as? TerminalPane)?.historyToReopen
         }
         return ClosedTab(
             tab: tab, panes: tab.panes.map { savedPane($0, logging: false) }, workspace: workspace.id, index: index,
@@ -1399,9 +1396,11 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
         if let kind = was?.kind {
             ShellIntegration.standard.log("launch pane=\(id.rawValue.uuidString) unknown kind=\(kind)")
         }
+        let appearance = app?.appearance ?? Appearance()
         return TerminalPane(
-            id: id, directory: was?.directory, appearance: app?.appearance ?? Appearance(),
-            startupCommand: was?.kind == nil ? was?.resumeCommand : nil, replaying: transcript)
+            id: id, directory: was?.directory, appearance: appearance,
+            startupCommand: was?.kind == nil ? was?.resumeCommand : nil, replaying: transcript,
+            history: transcript == nil && app?.historySetting.isOn == true ? app?.history.replay(id.rawValue.uuidString) : nil)
     }
 
     /// Fills a new window from a saved one: its workspaces, tabs and splits,
@@ -1430,7 +1429,9 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
             if let was, was.claudeSession != nil { resuming[id] = was }
         }
         resumeDeadline = Date().addingTimeInterval(60)
+        giveHiddenTabsTheirSize()
         refresh()
+        window?.contentView?.layoutSubtreeIfNeeded()
         return true
     }
 
@@ -2026,6 +2027,21 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
 
     // MARK: Drawing the layout
 
+    /// Lays out the tabs behind the selected one whose terminals are about to
+    /// draw their history, so that it is wrapped at the right width at once.
+    /// Each is in the window for that, as split views need one; it is not on
+    /// screen yet.
+    private func giveHiddenTabsTheirSize() {
+        window?.contentView?.layoutSubtreeIfNeeded()
+        for tab in layout.allTabs where tab.id != layout.selectedTab {
+            guard terminalPanes(of: tab).contains(where: \.pane.isReplaying) else { continue }
+            let tree = treeViews[tab.id] ?? makeTreeView(for: tab.id)
+            tree.render(tab.root) { [panes] in panes[$0]?.view }
+            placeInCenter(tree, bar: false)
+            tree.layoutSubtreeIfNeeded()
+        }
+    }
+
     /// Makes the window match the layout model.
     private func refresh() {
         guard let tab = layout.selected else { return }
@@ -2136,6 +2152,16 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
         if workspacesModel.selected != layout.selectedWorkspace { workspacesModel.selected = layout.selectedWorkspace }
         let accent = layout.workspace(layout.selectedWorkspace)?.color?.nsColor
         if tabBar.accent != accent { tabBar.accent = accent }
+    }
+
+    /// The terminals whose history can be saved. One that is still being
+    /// drawn from its file keeps that file.
+    var historySources: [TerminalHistoryStore.Source] {
+        layout.workspaces.flatMap(\.panes).compactMap { id in
+            guard let pane = panes[id] as? TerminalPane, !pane.isReplaying else { return nil }
+            return TerminalHistoryStore.Source(
+                pane: id.rawValue.uuidString, beforePrompt: pane.runsClaude, read: pane.engine.historyReader())
+        }
     }
 
     /// The panes with a Claude session in front, as the system sees it: the

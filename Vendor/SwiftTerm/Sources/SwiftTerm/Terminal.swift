@@ -5006,6 +5006,7 @@ open class Terminal {
                 payloads.linksUntilCollectRetry = 0 // TTYrant
                 buffer.lines.trimStart (count: scrollBackSize)
                 buffer.linesTop = 0
+                buffer.ttyrantStartEpoch () // TTYrant
                 buffer.yBase = max (buffer.yBase - scrollBackSize, 0)
                 buffer.yDisp = max (buffer.yDisp - scrollBackSize, 0)
             }

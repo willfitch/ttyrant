@@ -106,8 +106,8 @@ struct TerminalSettingsPane: View {
     private var scrollbackNote: String {
         let memory = "Every 1,000 lines take 1 to 2 MB in each terminal, more in a wide one: a million take 1 to 2 GB."
         return appearance.scrollbackIsUnlimited
-            ? "Each terminal keeps every line until it is cleared, to scroll back to and to search, in memory only. \(memory) Turning this off drops all but the newest \(appearance.scrollbackLines.formatted()) at once."
-            : "What each terminal keeps to scroll back to and to search, in memory only. Past that, the oldest lines are gone for good. \(memory) A lower number drops the oldest at once."
+            ? "Each terminal keeps every line until it is cleared, to scroll back to and to search, in memory. \(memory) Turning this off drops all but the newest \(appearance.scrollbackLines.formatted()) at once."
+            : "What each terminal keeps to scroll back to and to search, in memory. Past that, the oldest lines are gone for good. \(memory) A lower number drops the oldest at once."
     }
 
     var body: some View {
@@ -134,6 +134,14 @@ struct TerminalSettingsPane: View {
                 Text("Scrollback")
             } footer: {
                 Text(scrollbackNote)
+            }
+
+            Section {
+                Toggle("Save the history of open terminals", isOn: store.setting(\.savesScrollback))
+            } footer: {
+                Text(
+                    "Brings back what each terminal showed when TTYrant opens again. It is stored on this Mac's disk, while terminals work and not only when you quit, where only your account can read it. It is not encrypted and can include secrets that were printed, such as passwords, tokens and keys. Turning this off deletes what was saved."
+                )
             }
 
             AppearanceFileButtons(store: store, openFile: openFile, defaults: \.withDefaultTerminal) {

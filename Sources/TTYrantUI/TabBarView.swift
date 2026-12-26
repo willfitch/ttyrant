@@ -27,6 +27,16 @@ struct TabBarItem: Equatable {
 
     /// The dot before the title: an agent calling first, then a finished command.
     @MainActor var dotColor: NSColor? { attention?.color ?? command?.color }
+
+    /// What the dot says, for VoiceOver.
+    var dotMeaning: String? {
+        if attention != nil { return "An agent here needs you" }
+        return switch command {
+        case .succeeded: "A command finished"
+        case .failed: "A command failed"
+        case nil: nil
+        }
+    }
 }
 
 extension TabBarItem.Kind {
@@ -303,6 +313,7 @@ final class TabBarView: NSView {
             view.title = item.title
             view.kind = item.kind
             view.dotColor = item.dotColor
+            view.dotMeaning = item.dotMeaning
             view.isSelected = item.id == selected
             view.accent = accent
         }
@@ -640,6 +651,13 @@ final class TabBarView: NSView {
         delegate?.tabBar(self, menuFor: id)
     }
 
+    /// Selects a tab without the mouse. Not under a sheet, as with a click.
+    fileprivate func itemPress(_ id: TabID) -> Bool {
+        guard window?.attachedSheet == nil else { return false }
+        if id != selected { delegate?.tabBar(self, select: id) }
+        return true
+    }
+
     fileprivate func itemClose(_ id: TabID) {
         delegate?.tabBar(self, close: id)
     }
@@ -691,13 +709,16 @@ private final class TabItemView: NSView {
         get { label.stringValue }
         set {
             label.stringValue = newValue
-            setAccessibilityLabel(newValue)
             describe()
         }
     }
 
+    /// What the dot before the title says, if there is one.
+    var dotMeaning: String? { didSet { if dotMeaning != oldValue { describe() } } }
+
     /// What the icon stands for, and the title, which the tab may cut short.
     private func describe() {
+        setAccessibilityLabel([title, dotMeaning].compactMap { $0 }.joined(separator: ", "))
         toolTip = [kind?.title, title].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ": ")
     }
 
@@ -776,6 +797,7 @@ private final class TabItemView: NSView {
         label.textColor = color
         icon.contentTintColor = color
         closeButton.contentTintColor = color
+        setAccessibilityValue(isSelected)
         needsDisplay = true
     }
 
@@ -844,6 +866,8 @@ private final class TabItemView: NSView {
         }
         bar?.itemMouseDown(id, event)
     }
+
+    override func accessibilityPerformPress() -> Bool { bar?.itemPress(id) ?? false }
 
     // A middle click closes the tab.
     override func otherMouseUp(with event: NSEvent) {

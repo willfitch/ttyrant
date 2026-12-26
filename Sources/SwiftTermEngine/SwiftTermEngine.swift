@@ -128,7 +128,20 @@ public final class SwiftTermEngine: NSObject, TerminalEngine {
     /// The buffer row at the top of the view, for the tests.
     var topRow: Int { terminalView.ttyrantTopRow }
 
-    public func transcript(maxLines: Int) -> String? { terminalView.ttyrantTranscript(maxLines: maxLines) }
+    public func transcript(maxLines: Int, beforePrompt: Bool) -> String? {
+        terminalView.ttyrantTranscript(maxLines: maxLines, beforePrompt: beforePrompt)
+    }
+
+    public func historyReader() -> HistoryReader {
+        let read = terminalView.ttyrantHistoryReader()
+        return { place, beforePrompt, count in
+            read(place?.value as? TTYrantHistoryPlace, beforePrompt, count).map {
+                HistorySlice(
+                    startsOver: $0.startsOver, settled: $0.settled, rows: $0.rows, rest: $0.rest, kept: $0.kept,
+                    place: HistoryPlace($0.place))
+            }
+        }
+    }
 
     public func setScrollback(_ lines: Int?) { terminalView.ttyrantSetScrollback(lines) }
     public var scrollbackCount: Int { terminalView.ttyrantScrollbackCount }
