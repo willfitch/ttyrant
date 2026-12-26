@@ -84,6 +84,11 @@ public struct Appearance: Equatable, Sendable {
     public var agentClearTokens = Appearance.defaultAgentClearTokens
     public static let defaultAgentClearTokens = 180_000
     public static let agentClearTokensRange = 50_000...900_000
+    /// How many compactions of its session mark an agent too, however little
+    /// its context holds. Zero goes by the context alone.
+    public var agentClearCompactions = Appearance.defaultAgentClearCompactions
+    public static let defaultAgentClearCompactions = 2
+    public static let agentClearCompactionsRange = 0...10
     /// Whether the Agents panel shows a bar of each agent's usage toward
     /// the `/clear` mark.
     public var agentUsageBar = true
@@ -101,7 +106,9 @@ public struct Appearance: Equatable, Sendable {
         full: RGB(red: 0xf0, green: 0x9a, blue: 0x9a))
     /// The rule for marking an agent as due a `/clear`.
     public var agentClearMark: ClearMark {
-        ClearMark(percent: agentClearPercent, tokens: agentClearByTokens ? agentClearTokens : nil)
+        ClearMark(
+            percent: agentClearPercent, tokens: agentClearByTokens ? agentClearTokens : nil,
+            compactions: agentClearCompactions)
     }
     /// Minutes a query tab's database connection may sit unused before it is
     /// closed, to spare the server. Zero keeps it open.
@@ -229,6 +236,13 @@ public struct Appearance: Equatable, Sendable {
                     agentClearTokens = tokens
                 } else {
                     problems.append("agents.clearAtTokens must be between 50000 and 900000.")
+                }
+            }
+            if let compactions = agents["clearAtCompactions"] as? Int {
+                if Self.agentClearCompactionsRange.contains(compactions) {
+                    agentClearCompactions = compactions
+                } else {
+                    problems.append("agents.clearAtCompactions must be between 0 and 10.")
                 }
             }
             if let measure = agents["clearBy"] as? String {
@@ -388,6 +402,7 @@ public struct Appearance: Equatable, Sendable {
         copy.agentClearPercent = defaults.agentClearPercent
         copy.agentClearByTokens = defaults.agentClearByTokens
         copy.agentClearTokens = defaults.agentClearTokens
+        copy.agentClearCompactions = defaults.agentClearCompactions
         copy.agentUsageBar = defaults.agentUsageBar
         copy.agentUsageBorder = defaults.agentUsageBorder
         copy.agentUsageBorderWidth = defaults.agentUsageBorderWidth
@@ -446,6 +461,7 @@ public struct Appearance: Equatable, Sendable {
         if agentClearPercent != defaults.agentClearPercent { agents["clearAt"] = agentClearPercent }
         if agentClearByTokens != defaults.agentClearByTokens { agents["clearBy"] = agentClearByTokens ? "tokens" : "percent" }
         if agentClearTokens != defaults.agentClearTokens { agents["clearAtTokens"] = agentClearTokens }
+        if agentClearCompactions != defaults.agentClearCompactions { agents["clearAtCompactions"] = agentClearCompactions }
         if agentUsageBar != defaults.agentUsageBar { agents["usageBar"] = agentUsageBar }
         if agentUsageBorder != defaults.agentUsageBorder { agents["usageBorder"] = agentUsageBorder }
         if agentUsageBorderWidth != defaults.agentUsageBorderWidth { agents["usageBorderWidth"] = agentUsageBorderWidth }
@@ -596,20 +612,50 @@ public enum SendText {
 }
 
 /// When an agent is marked as due a `/clear`: once its context fills a
-/// share of the window, or once it holds a number of tokens.
+/// share of the window or holds a number of tokens, or once its session was
+/// compacted a number of times.
 public struct ClearMark: Equatable, Sendable {
-    /// The share, in percent; zero never marks an agent, whatever the tokens.
+    /// The share, in percent; zero never marks an agent, whatever the tokens
+    /// and compactions.
     public var percent: Double
     /// The tokens to go by instead of the share; nil goes by the share.
     public var tokens: Int?
+    /// The compactions that mark an agent whatever its context holds: each
+    /// loses detail. Zero goes by the context alone.
+    public var compactions: Int
 
-    public init(percent: Double, tokens: Int? = nil) {
+    public init(percent: Double, tokens: Int? = nil, compactions: Int = 0) {
         self.percent = percent
         self.tokens = tokens
+        self.compactions = compactions
     }
 
-    public func isDue(_ agent: Agent) -> Bool {
-        guard percent > 0 else { return false }
+    /// Why an agent is due a `/clear`: at least one of these is set.
+    public struct Due: Equatable, Sendable {
+        /// The threshold its context is past, such as `180k tokens`.
+        public var threshold: String?
+        /// How many times its session was compacted, when that is enough.
+        public var compactions: Int?
+
+        /// In words, such as `the context is past 180k tokens`.
+        public var reason: String {
+            [
+                threshold.map { "the context is past \($0)" },
+                compactions.map { "the session was compacted \($0 == 1 ? "once" : "\($0) times")" },
+            ].compactMap { $0 }.joined(separator: ", and ")
+        }
+    }
+
+    /// Nil when the agent is not due a `/clear`, or the mark is off.
+    public func due(_ agent: Agent) -> Due? {
+        guard percent > 0 else { return nil }
+        let isWornOut = compactions > 0 && agent.compactions >= compactions
+        let due = Due(threshold: isFull(agent) ? threshold : nil, compactions: isWornOut ? agent.compactions : nil)
+        return due == Due() ? nil : due
+    }
+
+    /// Whether an agent's context has reached the mark.
+    private func isFull(_ agent: Agent) -> Bool {
         if let tokens {
             guard let held = agent.contextTokens else { return false }
             return held >= tokens

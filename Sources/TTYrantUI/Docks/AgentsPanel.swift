@@ -113,13 +113,12 @@ final class AgentsPanelModel {
         let progress = clearMark.progress(agent) ?? 0
         return ContextMeter(
             gauge: gauge, threshold: clearMark.threshold,
-            color: Color(nsColor: UsageColor.at(progress, in: usageColors)), compactions: agent.compactions)
+            color: Color(nsColor: UsageColor.at(progress, in: usageColors)), compactions: agent.compactions,
+            isCompactionDue: dueClear(agent)?.compactions != nil)
     }
 
-    /// The mark's threshold when an agent has reached it, else nil.
-    func dueClear(_ agent: Agent) -> String? {
-        clearMark.isDue(agent) ? clearMark.threshold : nil
-    }
+    /// Why an agent is due a `/clear`, or nil when it is not.
+    func dueClear(_ agent: Agent) -> ClearMark.Due? { clearMark.due(agent) }
 
     /// Called with an agent's pane, one of its turns, and the file clicked
     /// if any, to review the turn.
@@ -746,6 +745,8 @@ struct ContextMeter: View {
     let color: Color
     /// How many times the session was compacted, shown when it was.
     var compactions = 0
+    /// Whether those are enough for a `/clear`, which colors the count.
+    var isCompactionDue = false
     /// Whether it is on a light theme.
     var isLight = ChromeColors.shared.isLight
 
@@ -755,7 +756,7 @@ struct ContextMeter: View {
                 Text("Compacted \(compactions)×")
                     .lineLimit(1)
                     .monospacedDigit()
-                    .foregroundStyle(ink(0.5))
+                    .foregroundStyle(isCompactionDue ? Agent.warningColor : ink(0.5))
                     .font(.system(size: 10, weight: .medium))
                     .help(
                         "Claude compacted this session \(compactions == 1 ? "once" : "\(compactions) times"), "
@@ -807,10 +808,9 @@ struct ContextMeter: View {
     }
 }
 
-/// The mark on an agent whose context is full enough to start over.
+/// The mark on an agent whose session is full or worn enough to start over.
 struct ClearBadge: View {
-    /// The threshold it passed, such as `180k tokens`.
-    let threshold: String
+    let due: ClearMark.Due
 
     var body: some View {
         Text("/clear")
@@ -820,7 +820,7 @@ struct ClearBadge: View {
             .padding(.vertical, 1)
             .background(Capsule().fill(Agent.warningColor))
             .fixedSize()
-            .help("The context is past \(threshold): a /clear is due")
+            .help("A /clear is due: \(due.reason)")
     }
 }
 
@@ -829,7 +829,7 @@ private struct AgentRow: View {
     let git: AgentGit?
     /// Whether it runs in the pane that has the keyboard.
     let isCurrent: Bool
-    let dueClear: String?
+    let dueClear: ClearMark.Due?
     let meter: ContextMeter?
     /// The lines kept for what it is doing.
     let activityLines: Int
@@ -852,13 +852,13 @@ private struct AgentRow: View {
                     .truncationMode(.middle)
                     .foregroundStyle(Color.ink(0.92))
                 Spacer(minLength: 4)
-                if let dueClear { ClearBadge(threshold: dueClear) }
+                if let dueClear { ClearBadge(due: dueClear) }
                 // The bar shows it when it is on.
                 if meter == nil, let percent = agent.contextPercent {
                     Text("\(Int(percent.rounded()))%")
                         .monospacedDigit()
                         .fixedSize()
-                        .foregroundStyle(dueClear != nil ? Agent.warningColor : Color.ink(0.5))
+                        .foregroundStyle(dueClear?.threshold != nil ? Agent.warningColor : Color.ink(0.5))
                         .help("Context used")
                 }
                 // Says which agent it is, and dances while it works.
