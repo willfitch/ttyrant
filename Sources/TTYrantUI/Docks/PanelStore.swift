@@ -47,7 +47,7 @@ final class PanelStore {
             id: TerminalWindowController.connectionsPanel, title: "Connections", icon: .database, home: DockPlace(.left)),
         PanelInfo(id: TerminalWindowController.macrosPanel, title: "Macros", icon: .play, home: DockPlace(.left)),
         PanelInfo(
-            id: TerminalWindowController.agentDetailPanel, title: "Agent Detail", icon: .textLines, home: DockPlace(.right)),
+            id: TerminalWindowController.agentDetailPanel, title: "Agent Detail", icon: .bot, home: DockPlace(.right)),
         PanelInfo(id: TerminalWindowController.diffPanel, title: "Diff", icon: .plusMinus, home: DockPlace(.right)),
         PanelInfo(id: TerminalWindowController.ticketsPanel, title: "Tickets", icon: .ticketLine, home: DockPlace(.right)),
     ]
