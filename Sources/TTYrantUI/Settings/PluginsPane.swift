@@ -10,7 +10,7 @@ struct PluginsPane: View {
     let showAccounts: () -> Void
     let openFile: (URL) -> Void
 
-    @State var chosen: String?
+    @Binding var chosen: String?
     @State private var package: PluginPackage?
     @State private var isBusy = false
     /// Why a plugin could not be installed or removed.
