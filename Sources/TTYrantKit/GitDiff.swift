@@ -194,13 +194,14 @@ extension Git {
         process.standardOutput = FileHandle.nullDevice
         process.standardError = errors
         process.standardInput = FileHandle.nullDevice
+        let exit = ProcessExit(of: process)
         do {
             try process.run()
         } catch {
             return "Could not run git: \(error.localizedDescription)"
         }
         let said = errors.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
+        exit.wait()
         guard process.terminationStatus != 0 else { return nil }
         let text = String(decoding: said, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? "git \(arguments.first ?? "") failed." : text
