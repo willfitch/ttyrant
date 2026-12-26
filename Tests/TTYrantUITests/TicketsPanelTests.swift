@@ -179,6 +179,24 @@ import TTYrantKit
         #expect(!model.isLoading)
     }
 
+    /// As when the dock moves the panel: the new task begins before the old one has ended.
+    @Test func aPanelThatWasMovedIsStillKeptCurrent() async throws {
+        let platform = Platform()
+        let model = open(platform)
+        model.restore(Self.listed("A-1"))
+        model.isTried(at: Date() + 1000)
+        let old = Task { await model.keepCurrent() }
+        let new = Task { await model.keepCurrent() }
+        defer { new.cancel() }
+        try await Task.sleep(for: .milliseconds(50))
+        old.cancel()
+        await old.value
+        model.refreshShown(at: Date() + 2000)
+        #expect(model.isLoading)
+        await platform.answer(.success(TicketAnswer(ticket: Self.ticket("A-1"))), .success(TicketComments()))
+        await waitUntil { !model.isLoading }
+    }
+
     @Test func whatStandsInTheWayIsSaidWithWhereToGo() async throws {
         let platform = Platform()
         let model = open(platform)
