@@ -218,6 +218,36 @@ import Testing
         #expect(throws: GitHubError.refused(.init(.singleSignOn, organization: "acme"))) { try found[theirs]?.get() }
     }
 
+    /// Only the refused owner's are asked about with the other sign-in, and
+    /// only when it is the same user's.
+    @Test(arguments: ["octocat", "hubot"]) func aRefusalOfTheWholeQueryIsAskedAgainWithTheOtherSignIn(_ other: String) async throws {
+        let gitHub = FakeGitHub { request in
+            if request.body.contains("viewer {") {
+                return .init(body: "{\"data\":{\"viewer\":{\"id\":\"\(request.token == "gh" ? other : "octocat")\"}}}")
+            }
+            if request.token != "gh", request.parts.contains(where: { $0["owner"] == "acme" }) {
+                return .init(status: 403, body: "{\"message\":\"Resource protected by organization SAML enforcement.\"}")
+            }
+            return FakeGitHub.batch(request) { "{\"pullRequest\":\(FakeGitHub.pull(Int($0["number"] ?? "") ?? 0))}" }
+        }
+        let theirs = [2, 3].map { PullRequestPlace.url("https://github.com/acme/r/pull/\($0)") }
+        let told = OSAllocatedUnfairLock(initialState: [GitHubRefusal]())
+        let client = gitHub.client(fallback: "gh", onRefused: { one in told.withLock { $0.append(one) } })
+        let found = try await PullRequestLookup(client: client).look(at: [place(1)] + theirs)
+        let refusal = GitHubRefusal(.singleSignOn, organization: "acme")
+        #expect(told.withLock { $0 } == [refusal])
+        #expect(try found[place(1)]?.get()?.number == 1)
+        for (place, number) in zip(theirs, [2, 3]) {
+            if other == "octocat" {
+                #expect(try found[place]?.get()?.number == number)
+            } else {
+                #expect(throws: GitHubError.refused(refusal)) { try found[place]?.get() }
+            }
+        }
+        let askedAgain = gitHub.requests.filter { $0.token == "gh" }.flatMap(\.parts)
+        #expect(askedAgain.map { $0["owner"] } == (other == "octocat" ? ["acme", "acme"] : []))
+    }
+
     @Test func aRefusalOfOnePartIsToldAlsoWhenTheOtherSignInGetsIt() async throws {
         let gitHub = FakeGitHub { request in
             if request.body.contains("viewer {") { return .init(body: "{\"data\":{\"viewer\":{\"id\":\"octocat\"}}}") }

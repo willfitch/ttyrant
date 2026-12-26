@@ -34,15 +34,11 @@ struct PullRequestLookup {
         let answers: [Result<Answer, GitHubError>]
         do {
             answers = try await client.batch(asked.map(\.part), fragments: Found.fragment)
-        } catch GitHubError.refused(let refusal) {
+        } catch GitHubError.refused {
             // One organization's refusal of the whole query is not the others'.
-            let owners = Dictionary(grouping: asked) { $0.owner.lowercased() }
-            for (_, asked) in owners {
-                if owners.count > 1 {
-                    outcomes.merge(try await look(at: asked.map(\.place))) { $1 }
-                } else {
-                    for one in asked { outcomes[one.place] = .failure(.refused(refusal.from(one.owner))) }
-                }
+            // It is thrown only for several owners, so this ends with each by itself.
+            for (_, asked) in Dictionary(grouping: asked, by: { $0.owner.lowercased() }) {
+                outcomes.merge(try await look(at: asked.map(\.place))) { $1 }
             }
             return outcomes
         }
