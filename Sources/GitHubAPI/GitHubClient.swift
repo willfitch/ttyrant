@@ -74,22 +74,30 @@ public struct GitHubClient: Sendable {
 
     /// Asks for all the parts in one query, and gives each one's answer in the
     /// same order: trouble with one is not the others'. `fragments` are what
-    /// the parts share, left out when none of these uses them. Throws as `query` does when there is no answer at all.
+    /// the parts share, left out when none of these uses them. Throws as `query`
+    /// does when there is no answer at all, but a refusal only when the parts
+    /// have several owners: one owner's is that of each part.
     public func batch<Answer: Decodable>(
         _ parts: [Part], fragments: String = "", as type: Answer.Type = Answer.self
     ) async throws -> [Result<Answer, GitHubError>] {
         guard !parts.isEmpty else { return [] }
         let (reply, used): (Reply<Parts<Answer>>, String) = try await ask(try Self.body(parts, fragments))
+        var found: [Result<Answer, GitHubError>]
+        let refused: [Int]
         if reply.answer == nil, case .refused(let refusal) = reply.error {
+            let hasOneOwner = Set(parts.map { $0.texts["owner"]?.lowercased() }).count == 1
             // Of several owners, it is not known here whose refusal it is.
-            let owners = Set(parts.map { $0.texts["owner"]?.lowercased() })
-            if refusal.organization != nil || owners.count == 1 { onRefused(refusal.from(parts[0].texts["owner"])) }
-        }
-        var found: [Result<Answer, GitHubError>] = try Self.results(of: reply, count: parts.count)
-        let refused = found.indices.filter { index in
-            guard case .failure(.refused(let refusal)) = found[index] else { return false }
-            onRefused(refusal.from(parts[index].texts["owner"]))
-            return true
+            if refusal.organization != nil || hasOneOwner { onRefused(refusal.from(parts[0].texts["owner"])) }
+            guard hasOneOwner else { throw GitHubError.refused(refusal) }
+            found = parts.map { _ in .failure(.refused(refusal)) }
+            refused = Array(parts.indices)
+        } else {
+            found = try Self.results(of: reply, count: parts.count)
+            refused = found.indices.filter { index in
+                guard case .failure(.refused(let refusal)) = found[index] else { return false }
+                onRefused(refusal.from(parts[index].texts["owner"]))
+                return true
+            }
         }
         guard !refused.isEmpty, let other = try await other(than: used) else { return found }
         do {
