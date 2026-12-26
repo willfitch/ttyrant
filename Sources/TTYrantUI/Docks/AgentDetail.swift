@@ -39,7 +39,7 @@ struct AgentDetailView: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .help(Self.about(agent))
-                    PanelHeaderButton(
+                    IconButton(
                         icon: model.isPinned ? .pinFilled : .pin,
                         help: model.isPinned ? "Unpin: follow the tab" : "Pin to this agent",
                         // Tilted while loose, upright once stuck in.
@@ -51,7 +51,7 @@ struct AgentDetailView: View {
                         .foregroundStyle(Color.part(.text))
                 }
                 Spacer(minLength: 4)
-                PanelHeaderButton(icon: .subtract, help: "Hide", action: model.onToggleDetail)
+                IconButton(icon: .subtract, help: "Hide", action: model.onToggleDetail)
             }
             .padding(.leading, 14)
             .padding(.trailing, 8)
@@ -684,25 +684,21 @@ struct PullRequestRow: View {
     let mark: PullRequestMark
     var remove: (() -> Void)?
     @State private var isHovered = false
-    @State private var isOverRemove = false
 
     var body: some View {
         if let remove {
             HStack(spacing: 6) {
                 line
                 Spacer(minLength: 0)
-                // Always there, so that the title does not move on hover.
-                Button(action: remove) {
-                    IconView(.delete, size: 14)
-                        .foregroundStyle(Color.part(isOverRemove ? .text : .secondaryText))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .onHover { isOverRemove = $0 }
-                .help("Remove from this session. Search will no longer find it here.")
-                .opacity(isHovered ? 1 : 0)
-                .allowsHitTesting(isHovered)
-                .accessibilityHidden(true)
+            }
+            // Over the title, as on a ticket's row, so that nothing moves on hover.
+            .overlay(alignment: .trailing) {
+                CornerButton(
+                    icon: .delete, help: "Remove from this session. Search will no longer find it here.", isOpaque: true,
+                    action: remove)
+                    .opacity(isHovered ? 1 : 0)
+                    .allowsHitTesting(isHovered)
+                    .accessibilityHidden(true)
             }
             // Selectable text would answer a right click with a menu of its own.
             .textSelection(.disabled)

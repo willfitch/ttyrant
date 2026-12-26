@@ -28,7 +28,7 @@ struct ViewToolbarReload: View {
     var reload: () -> Void = {}
 
     var body: some View {
-        ToolButton(icon: .refresh, help: isNew ? "Start over" : "Read the view again, without your changes", action: reload)
+        IconButton(place: .toolbar, icon: .refresh, help: isNew ? "Start over" : "Read the view again, without your changes", action: reload)
             .disabled(!canReload)
     }
 }

@@ -19,7 +19,7 @@ struct SilentClaudeNote: View {
                     .foregroundStyle(Color.part(.text))
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                PanelHeaderButton(icon: .dismiss, help: "Dismiss", action: dismiss)
+                IconButton(icon: .dismiss, help: "Dismiss", action: dismiss)
             }
             Text(Self.reason)
                 .foregroundStyle(Color.part(.secondaryText))
