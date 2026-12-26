@@ -1392,7 +1392,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
         return TerminalPane(
             id: id, directory: was?.directory, appearance: appearance,
             startupCommand: was?.kind == nil ? was?.resumeCommand : nil, replaying: transcript,
-            history: transcript == nil && appearance.savesScrollback ? app?.history.replay(id.rawValue.uuidString) : nil)
+            history: transcript == nil && app?.historySetting.isOn == true ? app?.history.replay(id.rawValue.uuidString) : nil)
     }
 
     /// Fills a new window from a saved one: its workspaces, tabs and splits,
@@ -1421,7 +1421,9 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
             if let was, was.claudeSession != nil { resuming[id] = was }
         }
         resumeDeadline = Date().addingTimeInterval(60)
+        giveHiddenTabsTheirSize()
         refresh()
+        window?.contentView?.layoutSubtreeIfNeeded()
         return true
     }
 
@@ -1988,6 +1990,21 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
     }
 
     // MARK: Drawing the layout
+
+    /// Lays out the tabs behind the selected one whose terminals are about to
+    /// draw their history, so that it is wrapped at the right width at once.
+    /// Each is in the window for that, as split views need one; it is not on
+    /// screen yet.
+    private func giveHiddenTabsTheirSize() {
+        window?.contentView?.layoutSubtreeIfNeeded()
+        for tab in layout.allTabs where tab.id != layout.selectedTab {
+            guard terminalPanes(of: tab).contains(where: \.pane.isReplaying) else { continue }
+            let tree = treeViews[tab.id] ?? makeTreeView(for: tab.id)
+            tree.render(tab.root) { [panes] in panes[$0]?.view }
+            placeInCenter(tree, bar: false)
+            tree.layoutSubtreeIfNeeded()
+        }
+    }
 
     /// Makes the window match the layout model.
     private func refresh() {

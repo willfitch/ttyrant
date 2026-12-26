@@ -157,6 +157,8 @@ struct TerminalHistoryStoreTests {
         let engine = engine()
         feed(engine, lines(0..<10))
         save(engine, to: store)
+        store.keep(only: [])
+        store.finish()
         #expect(text() == newer)
     }
 
@@ -210,7 +212,131 @@ struct TerminalHistoryStoreTests {
         #expect(text()?.contains("line ") == true)
     }
 
+    // MARK: The setting
+
+    private static let on: Appearance = { var on = Appearance(); on.savesScrollback = true; return on }()
+    private static let broken = Appearance(json: Data("{".utf8))
+
+    private func setting(_ store: TerminalHistoryStore, saved engine: SwiftTermEngine) -> HistorySetting {
+        feed(engine, lines(0..<10))
+        save(engine, to: store)
+        let setting = HistorySetting(store: store, delay: .milliseconds(50))
+        setting.start(with: Self.on)
+        return setting
+    }
+
+    @Test func turningItOffDeletesButAFileSavedAnewDoesNot() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = TerminalHistoryStore(folder: folder)
+        let setting = setting(store, saved: engine())
+        // Gone for a moment, as an editor saves it.
+        #expect(!setting.changed(to: Appearance()) && !setting.isOn)
+        #expect(setting.changed(to: Self.on) && setting.isOn)
+        try await Task.sleep(for: .milliseconds(200))
+        store.finish()
+        #expect(store.isInUse)
+        _ = setting.changed(to: Appearance())
+        try await wait("the deletion") { !store.isInUse }
+    }
+
+    /// Off by hand, with a mistake saved on the way there: before the change
+    /// to off is seen, or while the deletion waits.
+    @Test(arguments: [true, false]) func aMistakeOnTheWayToOffStillDeletes(isFirst: Bool) async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = TerminalHistoryStore(folder: folder)
+        let setting = setting(store, saved: engine())
+        if !isFirst { _ = setting.changed(to: Appearance()) }
+        _ = setting.changed(to: Self.broken)
+        #expect(setting.isOn == isFirst)
+        try await Task.sleep(for: .milliseconds(200))
+        store.finish()
+        #expect(store.isInUse)
+        _ = setting.changed(to: Appearance())
+        try await wait("the deletion") { !store.isInUse }
+    }
+
+    @Test func aMistakeInTheFileKeepsSavingUpToTheQuit() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = TerminalHistoryStore(folder: folder)
+        let engine = engine()
+        let setting = setting(store, saved: engine)
+        _ = setting.changed(to: Self.broken)
+        feed(engine, "the last\r\n")
+        setting.quit(saving: [.init(pane: "a", beforePrompt: false, read: engine.historyReader())])
+        store.remove("a")
+        store.finish()
+        #expect(text()?.contains("the last") == true)
+        // The next launch, with the mistake still there.
+        let next = HistorySetting(store: store)
+        next.start(with: Self.broken)
+        #expect(next.isOn)
+    }
+
+    @Test func aQuitRightAfterTurningItOffDeletes() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = TerminalHistoryStore(folder: folder)
+        let setting = setting(store, saved: engine())
+        _ = setting.changed(to: Appearance())
+        setting.quit(saving: [])
+        #expect(!store.isInUse)
+        let next = HistorySetting(store: store)
+        next.start(with: Self.broken)
+        #expect(!next.isOn)
+    }
+
     // MARK: Panes
+
+    /// The tabs behind the selected one have their size before their history
+    /// is drawn, and keep it when they are shown.
+    @Test func hiddenTabsDrawTheirHistoryAtTheirOwnWidth() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = TerminalHistoryStore(folder: folder)
+        let app = AppDelegate(connections: ConnectionStore(fileURL: nil), history: store)
+        let source = TerminalWindowController(app: app)
+        source.window?.setFrame(NSRect(x: 100, y: 100, width: 1_300, height: 800), display: false)
+        source.newTab(directory: nil)
+        source.split(.horizontal)
+        source.newTab(directory: nil)
+        let saved = try #require(source.snapshot())
+        source.window?.close()
+        let written = engine()
+        feed(written, String(repeating: "x", count: 300) + "\r\n")
+        store.saveNow(saved.layout.panes.map {
+            .init(pane: $0.rawValue.uuidString, beforePrompt: false, read: written.historyReader())
+        })
+        app.historySetting.start(with: Self.on)
+
+        let copy = TerminalWindowController(app: app)
+        defer { copy.window?.close() }
+        copy.window?.setFrame(NSRect(x: 100, y: 100, width: 1_300, height: 800), display: false)
+        #expect(copy.restore(saved))
+        let panes = copy.layout.panes.compactMap { copy.pane($0) as? TerminalPane }
+        #expect(panes.count == 3 && panes.allSatisfy(\.isReplaying))
+        let before = panes.map { $0.size?.columns }
+        #expect(!before.contains(nil))
+        try await wait("the history") { !panes.contains(where: \.isReplaying) }
+        for _ in 0..<2 {
+            copy.selectTab(offset: -1)
+            copy.window?.contentView?.layoutSubtreeIfNeeded()
+        }
+        #expect(panes.map { $0.size?.columns } == before, "\(before)")
+        // Half of a split is narrower than a whole tab.
+        #expect(try #require(before[0]) < (try #require(before[2])) - 20)
+    }
+
+    /// The main thread is busy past the time a spinner waits, as in a launch.
+    @Test func noSpinnerStaysOnceTheHistoryIsDrawn() async throws {
+        let pane = TerminalPane(id: PaneID(), directory: nil, appearance: Appearance(), history: { feed in
+            _ = feed(Array("short\r\n".utf8)[...])
+        })
+        defer { pane.terminate() }
+        for _ in 0..<3 { await Task.yield() }
+        Self.block(for: 0.5)
+        try await wait("the history") { !pane.isReplaying }
+        try await Task.sleep(for: .milliseconds(400))
+        #expect((pane.view as? PaddedView)?.spinner == nil)
+    }
+    private static func block(for seconds: TimeInterval) { Thread.sleep(forTimeInterval: seconds) }
 
     private func wait(_ what: Comment, _ done: () -> Bool) async throws {
         for _ in 0..<1_000 where !done() { try await Task.sleep(for: .milliseconds(10)) }

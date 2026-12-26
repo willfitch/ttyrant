@@ -87,7 +87,7 @@ final class TerminalPane: NSObject, Pane, TerminalEngineDelegate {
     /// Where the shell is started, which is where it is until it runs.
     private let startDirectory: String?
     /// The terminal's size, once it has told it.
-    private var size: (columns: Int, rows: Int)?
+    private(set) var size: (columns: Int, rows: Int)?
     /// True once it is closed, or cleared while its history is drawn, for
     /// the thread that draws it.
     private let stopsReplay = OSAllocatedUnfairLock(initialState: false)
@@ -133,7 +133,8 @@ final class TerminalPane: NSObject, Pane, TerminalEngineDelegate {
     /// How long drawing the history may take before a spinner says so.
     private static let quietReplay = Duration.milliseconds(300)
 
-    /// Draws the history, once the window has given the terminal its size.
+    /// Draws the history in the background. That starts when the main thread is
+    /// next free: the window lays its tabs out before, so the size is there.
     private func replay(
         _ history: @escaping @Sendable (_ feed: (ArraySlice<UInt8>) -> Bool) -> Void, then start: @escaping () -> Void
     ) {
@@ -141,7 +142,9 @@ final class TerminalPane: NSObject, Pane, TerminalEngineDelegate {
         Task { [weak self, engine, stopsReplay] in
             let spinner = Task { [weak self] in
                 try await Task.sleep(for: Self.quietReplay)
-                self?.padded.showsSpinner = true
+                // With the main thread busy, the history may be done by now.
+                guard let self, isReplaying else { return }
+                padded.showsSpinner = true
             }
             await Task.detached(priority: .userInitiated) {
                 history { bytes in

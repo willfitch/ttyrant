@@ -169,11 +169,16 @@ final class TerminalHistoryStore: @unchecked Sendable {
         }
     }
 
+    /// Whether anything is saved, which is only so while the user wants it.
+    var isInUse: Bool { FileManager.default.fileExists(atPath: folder.path) }
+
     /// Deletes what belongs to none of these panes.
     func keep(only panes: Set<String>) {
         queue.async { [self] in
             for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
             where file.pathExtension != Self.fileExtension || !panes.contains(file.deletingPathExtension().lastPathComponent) {
+                // A newer build's file is for that build to delete.
+                if case .newer = Self.header(of: file) { continue }
                 try? FileManager.default.removeItem(at: file)
             }
         }
@@ -247,6 +252,62 @@ final class TerminalHistoryStore: @unchecked Sendable {
         let length = length(ofHeaderIn: file)
         try? file.seek(toOffset: 0)
         return FileFormat.history.read(try? file.read(upToCount: Int(length))).status
+    }
+}
+
+/// Whether the user wants the history saved, as the config file last said it.
+/// While the file has a mistake in it, that is not known, and nothing changes.
+@MainActor
+final class HistorySetting {
+    private(set) var isOn = false
+    private let store: TerminalHistoryStore
+    private let delay: Duration
+    /// Turned off, and what was saved is not deleted yet.
+    private var hasToDelete = false
+    private var deletion: Task<Void, Never>?
+
+    /// An editor may take the file away for a moment as it saves, which reads
+    /// as off, too. So what was saved is deleted after `delay`.
+    init(store: TerminalHistoryStore, delay: Duration = .seconds(2)) {
+        self.store = store
+        self.delay = delay
+    }
+
+    /// The setting at launch. With a mistake in the file, what is on disk tells.
+    func start(with appearance: Appearance) {
+        isOn = appearance.fileIsBroken ? store.isInUse : appearance.savesScrollback
+    }
+
+    /// Follows a change of the settings. True when saving was turned on by it.
+    func changed(to appearance: Appearance) -> Bool {
+        deletion?.cancel()
+        deletion = nil
+        guard !appearance.fileIsBroken else { return false }
+        let wasOn = isOn
+        isOn = appearance.savesScrollback
+        hasToDelete = !isOn && (wasOn || hasToDelete)
+        if hasToDelete {
+            deletion = Task { [weak self, delay] in
+                try? await Task.sleep(for: delay)
+                if !Task.isCancelled { self?.delete() }
+            }
+        }
+        return isOn && !wasOn
+    }
+
+    private func delete() {
+        deletion = nil
+        hasToDelete = false
+        store.removeAll()
+    }
+
+    /// The last save, and the deletion when that is still to come.
+    func quit(saving sources: [TerminalHistoryStore.Source]) {
+        if deletion != nil {
+            deletion?.cancel()
+            delete()
+        }
+        store.saveForQuit(isOn ? sources : [])
     }
 }
 

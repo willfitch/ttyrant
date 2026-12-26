@@ -35,9 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The panels every window has, and which of them are off.
     let panels: PanelStore
     /// What the open terminals show, saved for the next launch when the user wants that.
-    let history = TerminalHistoryStore()
-    /// `savesScrollback` as it was last acted on.
-    private var savedHistory = false
+    let history: TerminalHistoryStore
+    let historySetting: HistorySetting
     private var ticksToHistory = 0
     private lazy var settings = SettingsWindowController(
         keybindings: store, appearance: appearanceStore, accounts: accounts, agents: agents, plugins: plugins,
@@ -75,8 +74,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Tests hand over stores of their own.
     init(
         connections: ConnectionStore, panels: PanelStore = PanelStore(), macros: MacroStore = MacroStore(fileURL: nil),
-        plugins: PluginStore = PluginStore(), agents: AgentStore? = nil
+        plugins: PluginStore = PluginStore(), agents: AgentStore? = nil,
+        history: TerminalHistoryStore = TerminalHistoryStore()
     ) {
+        self.history = history
+        historySetting = HistorySetting(store: history)
         self.connections = connections
         self.macros = macros
         self.panels = panels
@@ -109,7 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             for controller in controllers { controller.apply(appearance) }
             applyDatabaseIdleTime()
-            applyHistorySetting()
+            if historySetting.changed(to: appearance) { saveHistory(quitting: false) }
             agents.pullWatch.isOn = appearance.agentTellsPullRequestNews
             // Turned off, a plugin that runs must not keep the token.
             if gitHubFellBack != appearance.gitHubFallsBackToCLI {
@@ -195,7 +197,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         TerminalPane.beforeStart = { [weak self] in self?.integration.check() }
         // Open as the app was when it quit. The session files name the panes
         // of that run; the panes about to start will write their own.
+        historySetting.start(with: appearance)
         let state = stateToRestore()
+        // One a newer build wrote, for example. Its panes are not known then.
+        let windowsAreUnread = state == nil && FileManager.default.fileExists(atPath: SavedState.standardURL.path)
         // Marked as not quit before any of it is opened: if restoring is
         // what brings the app down, the next launch asks first.
         if var marked = state {
@@ -207,11 +212,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let restored = (state?.windows ?? []).filter { restoreWindow($0) }
         if restored.isEmpty { openWindow() }
         TerminalPane.didClose = { [history] in history.remove($0.rawValue.uuidString) }
-        savedHistory = appearance.savesScrollback
-        if savedHistory {
-            history.keep(only: Set(controllers.flatMap { $0.layout.panes.map(\.rawValue.uuidString) }))
-        } else if !appearance.fileIsBroken {
+        if !historySetting.isOn {
             history.removeAll()
+        } else if !windowsAreUnread {
+            history.keep(only: Set(controllers.flatMap { $0.layout.panes.map(\.rawValue.uuidString) }))
         }
         // From here on the state is kept while running, so that a crash or
         // a kill costs a few seconds of changes and not the whole session.
@@ -380,22 +384,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Saves what is new in the terminals, every 30 seconds and at the quit.
     private func saveHistory(quitting: Bool) {
-        guard appearance.savesScrollback else { return }
-        let sources = controllers.flatMap(\.historySources)
-        if quitting { history.saveForQuit(sources) } else { history.save(sources) }
-    }
-
-    /// Saves the history at once when that is turned on, and deletes it when
-    /// it is turned off. Not when the config file has a mistake in it, or is
-    /// being saved by an editor just now: that reads as off, too.
-    private func applyHistorySetting() {
-        guard appearance.savesScrollback != savedHistory else { return }
-        savedHistory = appearance.savesScrollback
-        guard !savedHistory else { return saveHistory(quitting: false) }
-        Task {
-            try? await Task.sleep(for: .seconds(2))
-            if !appearance.savesScrollback, !appearance.fileIsBroken { history.removeAll() }
-        }
+        let sources = historySetting.isOn ? controllers.flatMap(\.historySources) : []
+        if quitting { historySetting.quit(saving: sources) } else { history.save(sources) }
     }
 
     /// The state to open with. After a crash or a kill the user is asked
@@ -413,7 +403,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         detail += ". Restoring brings them back with their directories and Claude sessions."
         let panes = state.windows.flatMap { $0.layout.panes.map(\.rawValue.uuidString) }
-        if appearance.savesScrollback, history.hasHistory(ofAny: panes) {
+        if historySetting.isOn, history.hasHistory(ofAny: panes) {
             detail += " Start Fresh deletes the saved history of these terminals."
         }
         let alert = NSAlert.ttyrant()
