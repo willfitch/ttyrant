@@ -1079,7 +1079,7 @@ final class AgentStore {
             tickets.look(inTitles: titles.filter { opened.contains($0.key) }, session: session, pane: pane)
         }
         for pull in found + earlier where pulls[pull.url] != pull { pulls[pull.url] = pull }
-        let listed = Set(roster.agents.flatMap { $0.pullRequests + $0.earlierPullRequests + $0.pullRequestsToBringBack })
+        let listed = Set(roster.agents.flatMap { $0.pullRequests + $0.earlierPullRequests + $0.clearedDone.pullRequests })
         // One that is gone stays with its session, and shows again if GitHub does.
         let shown = Set((found + earlier).map(\.url))
         for url in pulls.keys where !listed.contains(url) || (isGone(url) && !shown.contains(url)) { pulls[url] = nil }
@@ -1142,15 +1142,19 @@ final class AgentStore {
         change { $0.markAllReviewed(paneID: paneID) }
     }
 
-    /// The user has cleared the pull requests from before a `/clear`.
-    func hideEarlierPullRequests(paneID: String) {
+    /// The user has cleared what is done from the lists.
+    func clearDone(_ work: SessionWork, paneID: String) {
         let titles = pulls.mapValues(\.title)
-        change { $0.hideEarlierPullRequests(titles: titles, paneID: paneID) }
+        change {
+            $0.clearDone(
+                pullRequests: Set(work.donePulls.map(\.id)), tickets: Set(work.doneTickets.map(\.id)), titles: titles,
+                paneID: paneID)
+        }
     }
 
     /// The user takes that back.
-    func undoClearingPullRequests(paneID: String) {
-        change { $0.undoClearingPullRequests(paneID: paneID) }
+    func undoClearingDone(paneID: String) {
+        change { $0.undoClearingDone(paneID: paneID) }
         // Not asked for while they were off the list.
         loadPulls(pane: paneID, now: true)
     }
@@ -1170,16 +1174,6 @@ final class AgentStore {
     /// sessions before a `/clear`.
     func remove(ticket id: AgentTicket.ID, earlier: Bool, paneID: String) {
         change { $0.remove(ticket: id, earlier: earlier, paneID: paneID) }
-    }
-
-    /// The user has cleared the tickets from before a `/clear`.
-    func hideEarlierTickets(paneID: String) {
-        change { $0.hideEarlierTickets(paneID: paneID) }
-    }
-
-    /// The user takes that back.
-    func undoClearingTickets(paneID: String) {
-        change { $0.undoClearingTickets(paneID: paneID) }
     }
 
     /// The user is looking at a pane.

@@ -640,7 +640,9 @@ import TTYrantKit
         }
         start("s2", "clear", in: first)
         #expect(first.roster["p"]?.earlierPullRequests == [url])
-        first.hideEarlierPullRequests(paneID: "p")
+        var done = AgentPulls()
+        done.earlier = [PullRequest(number: 1, title: "", url: url, state: .merged)]
+        first.clearDone(SessionWork(agent: try #require(first.roster["p"]), pulls: done), paneID: "p")
         #expect(first.roster["p"]?.earlierPullRequests == [])
         first.saveNow(synchronously: true)
         let saved = try #require(TurnArchive.load(sessionID: "s1", from: folder))
@@ -709,18 +711,23 @@ import TTYrantKit
         start.sessionID = "s1"
         start.reason = "resume"
         store.apply(start)
-        func fold() -> PullRequestFold {
-            PullRequestFold((store.roster["p"]?.listedPullRequests ?? []).compactMap { store.pulls[$0] }, at: Date())
+        func work() throws -> SessionWork {
+            let agent = try #require(store.roster["p"])
+            return SessionWork(
+                agent: agent, pulls: AgentPulls(session: agent.listedPullRequests, earlier: [], branch: nil, known: store.pulls))
         }
-        try await wait { fold().rows.count == 1 }
-        #expect(fold().folded.isEmpty)
+        try await wait { (try? work().pulls.count) == 1 }
+        #expect(try work().donePulls.isEmpty)
         state.withLock { $0 = "MERGED" }
         store.loadPulls(pane: "p", now: true)
-        try await wait { fold().folded.count == 1 }
-        #expect(fold().rows.isEmpty)
-        #expect(fold().line == "1 merged")
+        try await wait { (try? work().donePulls.count) == 1 }
+        #expect(try work().pulls.isEmpty)
+        store.clearDone(try work(), paneID: "p")
+        #expect(try !work().hasDone)
+        store.undoClearingDone(paneID: "p")
+        #expect(try work().donePulls.count == 1)
         store.remove(pullRequest: url, earlier: false, paneID: "p")
-        #expect(fold().folded.isEmpty)
+        #expect(try work().donePulls.isEmpty)
     }
 
     /// With no event of its agent, and nothing of it on screen.
@@ -738,40 +745,6 @@ import TTYrantKit
         try await wait { store.pulls[url]?.state == .open }
         state.withLock { $0 = "MERGED" }
         try await wait { store.pulls[url]?.state == .merged }
-    }
-
-    @Test func theFoldCountsMergedAndClosedApart() {
-        func pull(_ number: Int, _ state: PullRequest.State) -> PullRequest {
-            PullRequest(number: number, title: "", url: "u\(number)", state: state)
-        }
-        let pulls = [pull(1, .merged), pull(2, .open), pull(3, .closed), pull(4, .merged)]
-        let fold = PullRequestFold(pulls, at: Date())
-        #expect(fold.rows.map(\.number) == [2])
-        #expect(fold.folded.map(\.number) == [1, 3, 4])
-        #expect(fold.line == "2 merged, 1 closed")
-        #expect(PullRequestFold([pulls[2]], at: Date()).line == "1 closed")
-        #expect(PullRequestFold([pulls[1]], at: Date()).line == "")
-    }
-
-    /// Issue 343: one that merges while it is waited for stays where it is.
-    @Test(arguments: [PullRequest.State.merged, .closed])
-    func onePullRequestJustDoneStaysInItsRowForAnHour(state: PullRequest.State) {
-        func pull(_ number: Int, _ state: PullRequest.State, ended: Date? = nil) -> PullRequest {
-            var pull = PullRequest(number: number, title: "", url: "u\(number)", state: state)
-            pull.ended = ended
-            return pull
-        }
-        let ended = Date(timeIntervalSince1970: 1_000_000)
-        let pulls = [pull(1, .open), pull(2, state, ended: ended), pull(3, .open)]
-        // GitHub's clock may be ahead of this one.
-        for passed in [-30, 0, 3599] as [TimeInterval] {
-            let fold = PullRequestFold(pulls, at: ended + passed)
-            #expect(fold.rows.map(\.number) == [1, 2, 3])
-            #expect(fold.folded.isEmpty)
-        }
-        let fold = PullRequestFold(pulls, at: ended + 3600)
-        #expect(fold.rows.map(\.number) == [1, 3])
-        #expect(fold.folded.map(\.number) == [2])
     }
 
     @Test func anExistingWorktreeChangedFromTheMainCheckoutIsFound() async throws {

@@ -70,8 +70,6 @@ struct AgentDetailView: View {
                         checkGitHub: { model.store.checkGitHub() },
                         dismissGitHubNote: { model.store.dismissGitHubNote() },
                         dueClear: model.dueClear(agent), meter: model.meter(agent),
-                        hideEarlierPulls: { model.store.hideEarlierPullRequests(paneID: agent.paneID) },
-                        undoClearingPulls: { model.store.undoClearingPullRequests(paneID: agent.paneID) },
                         removePull: { model.store.remove(pullRequest: $0, earlier: $1, paneID: agent.paneID) },
                         refreshPulls: { model.store.loadPulls(pane: agent.paneID, now: true) },
                         checkPulls: { model.store.checkPulls(pane: agent.paneID) },
@@ -114,11 +112,11 @@ struct AgentDetailView: View {
     }
 }
 
-/// Where the turns' cards are scrolled to. Not observed, so scrolling draws nothing again.
+/// Where the panel is scrolled to. Not observed, so scrolling draws nothing again.
 @MainActor
 final class ScrollPlace {
-    static let space = "agent turns"
-    /// The top of the cards, above their part of the panel once scrolled.
+    static let space = "agent detail"
+    /// The top of what scrolls, above its part of the panel once scrolled.
     var top: CGFloat = 0
 }
 
@@ -143,16 +141,16 @@ enum ScrollToFound {
 }
 
 /// What stays in place over what scrolls under it. The first is as tall as
-/// its contents, up to half the height, and scrolls on its own past that; the
-/// second has the rest. Alone, the first has it all.
+/// its contents, up to half the height, and scrolls on its own past that, as a
+/// long call to approve does; the second has the rest.
 private struct PinnedOver: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         proposal.replacingUnspecifiedDimensions()
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard let pinned = subviews.first else { return }
-        guard subviews.count > 1 else { return pinned.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size)) }
+        guard subviews.count == 2 else { return }
+        let pinned = subviews[0]
         let contents = pinned.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
         let height = min(contents, (bounds.height / 2).rounded())
         pinned.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: height))
@@ -275,10 +273,6 @@ struct AgentDetailBody: View {
     var dismissGitHubNote: () -> Void = {}
     let dueClear: ClearMark.Due?
     var meter: ContextMeter?
-    /// Takes the pull requests from before a `/clear` off the list.
-    var hideEarlierPulls: () -> Void = {}
-    /// Brings back those taken off last.
-    var undoClearingPulls: () -> Void = {}
     /// Removes a pull request, by its URL, from the session, or from those
     /// before a `/clear`.
     var removePull: (String, Bool) -> Void = { _, _ in }
@@ -324,29 +318,46 @@ struct AgentDetailBody: View {
         #endif
         PinnedOver {
             ScrollView {
-                about
+                pinned
                     // No less than 0: a line too wide for a narrow panel is cut at its
                     // end, and does not push the start of every line out of view.
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 14)
-                    .padding(.bottom, 14)
             }
             .scrollBounceBehavior(.basedOnSize)
-            if !agent.turns.isEmpty || agent.canUndoClearingTurns { turns }
+            ScrollView {
+                scrolling
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    // Clear of the fade until it is scrolled.
+                    .padding(.top, Self.fade)
+                    .padding(.bottom, 14)
+                    .background {
+                        GeometryReader { geometry in
+                            let top = geometry.frame(in: .named(ScrollPlace.space)).minY
+                            Color.clear.onChange(of: top, initial: true) { place.top = top }
+                        }
+                    }
+            }
+            .coordinateSpace(name: ScrollPlace.space)
+            // Fades out under what stays, whatever the theme's color.
+            .mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: Self.fade)
+                    Color.black
+                }
+            }
         }
         .textSelection(.enabled)
     }
 
-    /// Everything over the turns, which stays in place as they scroll.
-    private var about: some View {
+    private static let fade: CGFloat = 14
+
+    /// What stays in place: how the agent stands, and what waits for an answer.
+    private var pinned: some View {
         VStack(alignment: .leading, spacing: 14) {
             facts
 
-            if let denied = agent.denied {
-                block("Denied by auto mode") {
-                    Text(denied).foregroundStyle(Color.part(.blocked))
-                }
-            }
             if let question = agent.question {
                 block(agent.reviewsPlan ? "Plan ready" : "Asking you") {
                     Text(question).foregroundStyle(Color.part(.text))
@@ -362,6 +373,17 @@ struct AgentDetailBody: View {
                 // a block here came and went with every call.
                 block("Asking to run") {
                     Text(tool).foregroundStyle(Color.part(.text))
+                }
+            }
+        }
+    }
+
+    /// The rest, down to the turns.
+    private var scrolling: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let denied = agent.denied {
+                block("Denied by auto mode") {
+                    Text(denied).foregroundStyle(Color.part(.blocked))
                 }
             }
             if !agent.subagents.isEmpty {
@@ -381,45 +403,25 @@ struct AgentDetailBody: View {
                     }
                 }
             }
-            let undoesPulls = agent.canUndoClearingPullRequests
-            if !pulls.isEmpty || undoesPulls || gitHubNote != nil || !gitHubRefusals.isEmpty {
-                let trouble = PullRequestTrouble(
-                    isSignedOut: gitHubNote != nil, refusals: gitHubRefusals.map(\.refusal))
-                let mark = { PullRequestMark(url: $0, checks: store.checks, trouble: trouble) }
+            let work = SessionWork(agent: agent, pulls: pulls)
+            let showsPulls = !work.shownPulls.isEmpty || gitHubNote != nil || !gitHubRefusals.isEmpty
+            let trouble = PullRequestTrouble(isSignedOut: gitHubNote != nil, refusals: gitHubRefusals.map(\.refusal))
+            let mark = { PullRequestMark(url: $0, checks: store.checks, trouble: trouble) }
+            if showsPulls {
                 block("Pull Requests", accessory: {
                     PullRequestChecksHeading(
-                        pulls: pulls, pane: agent.paneID, checks: store.checks, trouble: trouble, check: checkPulls)
+                        pulls: work.shownPulls, pane: agent.paneID, checks: store.checks, check: checkPulls)
                 }) {
-                    // Folded anew for each session.
-                    PullRequestList(pulls: pulls.session, mark: mark) { removePull($0, false) }
-                        .id("pulls \(agent.paneID) \(agent.sessionID ?? "")")
-                    if let pull = pulls.branch {
+                    ForEach(work.pulls) { item in
+                        PullRequestRow(pull: item.pull, mark: mark(item.id)) { removePull(item.id, item.isEarlier) }
+                    }
+                    if let pull = work.branch {
                         Text("On this branch, not from this session")
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(Color.part(.faintText))
                             .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, pulls.session.isEmpty ? 0 : 4)
+                            .padding(.top, work.pulls.isEmpty ? 0 : 4)
                         PullRequestRow(pull: pull, mark: mark(pull.url))
-                    }
-                    if !pulls.earlier.isEmpty || undoesPulls {
-                        HStack(spacing: 6) {
-                            Text("Before /clear")
-                                .foregroundStyle(Color.part(.faintText))
-                            Spacer(minLength: 0)
-                            if undoesPulls {
-                                HeadingButton(
-                                    title: "Undo", icon: .undo, help: "Bring back the pull requests just cleared",
-                                    action: undoClearingPulls)
-                            } else {
-                                HeadingButton(
-                                    title: "Clear", help: "Take these off the list. Search still finds them.",
-                                    action: hideEarlierPulls)
-                            }
-                        }
-                        .font(.system(size: 10, weight: .semibold))
-                        .padding(.top, pulls.session.isEmpty && pulls.branch == nil ? 0 : 4)
-                        PullRequestList(pulls: pulls.earlier, mark: mark) { removePull($0, true) }
-                            .id("earlier \(agent.paneID) \(agent.sessionID ?? "")")
                     }
                     if gitHubNote != nil, let trouble = store.signInTrouble() {
                         SignInTroubleNote(trouble: trouble, dismiss: dismissGitHubNote)
@@ -437,14 +439,28 @@ struct AgentDetailBody: View {
                 }
                 .task(id: agent.paneID) { refreshPulls() }
             }
-            if TicketsBlock.isShown(for: agent, finder: store.tickets) {
+            if TicketsBlock.isShown(for: agent, work: work, finder: store.tickets) {
                 // Folded anew for each session.
-                TicketsBlock(agent: agent, store: store, show: showTicket).id("tickets \(agent.paneID) \(agent.sessionID ?? "")")
+                TicketsBlock(agent: agent, work: work, store: store, show: showTicket)
+                    .id("tickets \(agent.paneID) \(agent.sessionID ?? "")")
             }
+            let cleared = agent.clearedDone
+            if work.hasDone || !cleared.pullRequests.isEmpty || !cleared.tickets.isEmpty {
+                DoneBlock(
+                    work: work, clearedPulls: cleared.pullRequests.count, clearedTickets: cleared.tickets.count,
+                    pullMark: mark, ticketMark: store.tickets.mark, show: showTicket, removePull: removePull,
+                    removeTicket: { store.remove(ticket: $0, earlier: $1, paneID: agent.paneID) },
+                    clear: { store.clearDone(work, paneID: agent.paneID) },
+                    undo: { store.undoClearingDone(paneID: agent.paneID) })
+                    .id("done \(agent.paneID) \(agent.sessionID ?? "")")
+                    // Otherwise the pull requests' own block asks.
+                    .task(id: "\(agent.paneID) \(showsPulls)") { if !showsPulls { refreshPulls() } }
+            }
+            if !agent.turns.isEmpty || agent.canUndoClearingTurns { turns }
         }
     }
 
-    /// The turns' heading, which stays in place too, over their cards.
+    /// The turns' heading over their cards.
     private var turns: some View {
         VStack(alignment: .leading, spacing: 4) {
             block("Turns", accessory: {
@@ -469,36 +485,23 @@ struct AgentDetailBody: View {
                         action: markAllReviewed)
                 }
             }) { EmptyView() }
-                .padding(.horizontal, 14)
-            ScrollView {
-                TurnStack(buildsAll: buildsEveryTurn) {
-                    let turns = Array(agent.turns.reversed())
-                    ForEach(Array(turns.enumerated()), id: \.element.id) { index, turn in
-                        TurnCard(
-                            pane: agent.paneID, turn: turn, font: font, review: { review(turn.id, $0) },
-                            openSubagent: openSubagent,
-                            markReviewed: { markReviewed(turn.id, $0) }, remove: { remove(turn.id) },
-                            found: found?.turn == turn.id ? found?.query : nil, fold: foldFound)
-                            .equatable()
-                        // The turn below was asked in a session `/clear` ended.
-                        if index + 1 < turns.count, turns[index + 1].sessionID != turn.sessionID {
-                            SessionDivider()
-                        }
-                    }
-                }
-                // Room under the heading's button.
-                .padding(.top, 4)
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 14)
-                .padding(.bottom, 14)
-                .background {
-                    GeometryReader { geometry in
-                        let top = geometry.frame(in: .named(ScrollPlace.space)).minY
-                        Color.clear.onChange(of: top, initial: true) { place.top = top }
+            TurnStack(buildsAll: buildsEveryTurn) {
+                let turns = Array(agent.turns.reversed())
+                ForEach(Array(turns.enumerated()), id: \.element.id) { index, turn in
+                    TurnCard(
+                        pane: agent.paneID, turn: turn, font: font, review: { review(turn.id, $0) },
+                        openSubagent: openSubagent,
+                        markReviewed: { markReviewed(turn.id, $0) }, remove: { remove(turn.id) },
+                        found: found?.turn == turn.id ? found?.query : nil, fold: foldFound)
+                        .equatable()
+                    // The turn below was asked in a session `/clear` ended.
+                    if index + 1 < turns.count, turns[index + 1].sessionID != turn.sessionID {
+                        SessionDivider()
                     }
                 }
             }
-            .coordinateSpace(name: ScrollPlace.space)
+            // Room under the heading's button.
+            .padding(.top, 4)
         }
     }
 
@@ -671,79 +674,6 @@ private struct ContextBreakdownView: View {
         }
         .padding(14)
         .frame(width: 360)
-    }
-}
-
-/// Pull requests as the list shows them: those open or just done in rows,
-/// the other merged and closed ones in a line of their own.
-struct PullRequestFold: Equatable {
-    /// How long one stays in its row once merged or closed: whoever waited
-    /// for it sees it say so, where they were looking.
-    static let delay: TimeInterval = 60 * 60
-
-    var rows: [PullRequest] = []
-    var folded: [PullRequest] = []
-
-    init(_ pulls: [PullRequest], at now: Date) {
-        for pull in pulls {
-            // One whose end is not known is taken for an old one.
-            let isDone = pull.state != .open && pull.ended.map { now.timeIntervalSince($0) >= Self.delay } ?? true
-            if isDone { folded.append(pull) } else { rows.append(pull) }
-        }
-    }
-
-    /// What the line says, such as `4 merged, 1 closed`.
-    var line: String {
-        let merged = folded.count { $0.state == .merged }
-        let closed = folded.count - merged
-        return [merged > 0 ? "\(merged) merged" : nil, closed > 0 ? "\(closed) closed" : nil]
-            .compactMap { $0 }.joined(separator: ", ")
-    }
-}
-
-private struct PullRequestList: View {
-    let pulls: [PullRequest]
-    /// What says of one, by its URL, that its last check failed.
-    let mark: (String) -> PullRequestMark
-    /// Removes one, by its URL.
-    let remove: (String) -> Void
-    @State private var isOpen = false
-    @State private var isHovered = false
-
-    var body: some View {
-        if !pulls.isEmpty {
-            // An hour can be up with nothing else to draw the list again.
-            TimelineView(.periodic(from: .now, by: 60)) { timeline in
-                VStack(alignment: .leading, spacing: 4) { list(PullRequestFold(pulls, at: timeline.date)) }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-    }
-
-    @ViewBuilder private func list(_ fold: PullRequestFold) -> some View {
-        rows(fold.rows)
-        if !fold.folded.isEmpty {
-            Button { isOpen.toggle() } label: {
-                HStack(spacing: 4) {
-                    FoldArrow(isOpen: isOpen, isLit: isHovered)
-                    Text(fold.line).monospacedDigit()
-                }
-                .foregroundStyle(Color.part(isHovered ? .text : .faintText))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .textSelection(.disabled)
-            .onHover { isHovered = $0 }
-            .help(isOpen ? "Collapse" : "Expand")
-            .foldState(isOpen: isOpen)
-            if isOpen { rows(fold.folded).padding(.leading, 16) }
-        }
-    }
-
-    private func rows(_ pulls: [PullRequest]) -> some View {
-        ForEach(pulls, id: \.url) { pull in
-            PullRequestRow(pull: pull, mark: mark(pull.url)) { remove(pull.url) }
-        }
     }
 }
 

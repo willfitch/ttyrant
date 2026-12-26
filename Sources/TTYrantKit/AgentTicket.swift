@@ -47,6 +47,13 @@ public struct AgentTicket: Codable, Equatable, Identifiable, Sendable {
     /// The user has said that it is not the session's. It is kept, so that
     /// finding it again does not list it again.
     public var isRemoved = false
+    /// When it was seen to be done; nil when it is not, or was already when
+    /// it was found. Not saved.
+    public internal(set) var finished: Date?
+
+    private enum CodingKeys: String, CodingKey {
+        case plugin, ticket, key, title, url, status, progress, commentCount, reason, isRemoved
+    }
 
     public init(
         plugin: String, ticket: String, key: String, title: String, url: String, status: String, progress: Progress,
@@ -74,6 +81,7 @@ public struct AgentTicket: Codable, Equatable, Identifiable, Sendable {
 
     /// Takes how another copy says it stands, and nothing else of it.
     public mutating func update(from other: AgentTicket) {
+        if other.progress != .done { finished = nil } else if progress != .done { finished = other.finished ?? Date() }
         (key, title, url) = (other.key, other.title, other.url)
         (status, progress, commentCount) = (other.status, other.progress, other.commentCount)
     }
@@ -104,7 +112,7 @@ public struct SessionTickets: Equatable, Sendable {
     public private(set) var all: [AgentTicket]
     /// What is still to be looked up, oldest first.
     public private(set) var questions: [TicketQuestion]
-    /// Those the user has cleared from those before a `/clear`. The session
+    /// Those that were done and the user has cleared. The session
     /// keeps them, and is found by them. Not saved: resuming the session
     /// takes this back.
     var hidden: Set<AgentTicket.ID> = []
@@ -206,30 +214,8 @@ extension Agent {
         }.filter { seen.insert($0.id).inserted }
     }
 
-    /// Whether to offer the tickets cleared last back: until another `/clear`
-    /// leaves some behind.
-    public var canUndoClearingTickets: Bool {
-        guard !clearedTickets.isEmpty, earlierTickets.isEmpty else { return false }
-        var undone = self
-        undone.undoClearingTickets()
-        return !undone.earlierTickets.isEmpty
-    }
-
-    mutating func hideEarlierTickets() {
-        guard !earlierTickets.isEmpty else { return }
-        clearedTickets = [:]
-        for (session, held) in sessionTickets where session != sessionID ?? "" {
-            let shown = Set(held.linked.map(\.id)).subtracting(held.hidden)
-            guard !shown.isEmpty else { continue }
-            clearedTickets[session] = shown
-            sessionTickets[session]?.hidden.formUnion(shown)
-        }
-    }
-
-    mutating func undoClearingTickets() {
-        for (session, ids) in clearedTickets { sessionTickets[session]?.hidden.subtract(ids) }
-        clearedTickets = [:]
-    }
+    /// Whether the user has cleared one of the current session's from the list.
+    public func hides(ticket id: AgentTicket.ID) -> Bool { sessionTickets[sessionID ?? ""]?.hidden.contains(id) == true }
 
     /// Takes a ticket off the current session, or off those before a `/clear`
     /// that show it: one that others have too stays theirs.
@@ -278,17 +264,5 @@ extension AgentRoster {
     public mutating func remove(ticket id: AgentTicket.ID, earlier: Bool, paneID: String) {
         guard let agent = agents.firstIndex(where: { $0.paneID == paneID }) else { return }
         agents[agent].remove(ticket: id, earlier: earlier)
-    }
-
-    /// The user has cleared the tickets from before a `/clear`.
-    public mutating func hideEarlierTickets(paneID: String) {
-        guard let agent = agents.firstIndex(where: { $0.paneID == paneID }) else { return }
-        agents[agent].hideEarlierTickets()
-    }
-
-    /// The user takes that back.
-    public mutating func undoClearingTickets(paneID: String) {
-        guard let agent = agents.firstIndex(where: { $0.paneID == paneID }) else { return }
-        agents[agent].undoClearingTickets()
     }
 }

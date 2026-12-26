@@ -3,10 +3,11 @@ import PluginKit
 import SwiftUI
 import TTYrantKit
 
-/// An agent's tickets in its detail: those its session works on, those only
-/// mentioned in its prompts, and those from before a `/clear`.
+/// An agent's tickets in its detail: those still worked on, and those only
+/// mentioned in its prompts. `DoneBlock` has the others.
 struct TicketsBlock: View {
     let agent: Agent
+    let work: SessionWork
     let store: AgentStore
     /// Shows a ticket in the Tickets panel.
     let show: (AgentTicket) -> Void
@@ -15,9 +16,8 @@ struct TicketsBlock: View {
     private var finder: TicketFinder { store.tickets }
 
     /// Whether there is anything to show, or a ticket could be added.
-    static func isShown(for agent: Agent, finder: TicketFinder) -> Bool {
-        agent.sessionID != nil && finder.isAvailable || !agent.tickets.isEmpty || !agent.mentionedTickets.isEmpty
-            || !agent.earlierTickets.isEmpty || agent.canUndoClearingTickets
+    static func isShown(for agent: Agent, work: SessionWork, finder: TicketFinder) -> Bool {
+        agent.sessionID != nil && finder.isAvailable || !work.tickets.isEmpty || !work.mentioned.isEmpty
     }
 
     var body: some View {
@@ -37,15 +37,16 @@ struct TicketsBlock: View {
                 // Why it was not added, where the user is looking.
                 note
             }
-            ForEach(agent.tickets) { ticket in
-                TicketRow(ticket: ticket, mark: finder.mark(ticket.plugin), show: { show(ticket) }, remove: { remove(ticket, earlier: false) })
+            ForEach(work.tickets) { item in
+                TicketRow(
+                    ticket: item.ticket, mark: finder.mark(item.ticket.plugin), show: { show(item.ticket) },
+                    remove: { remove(item.ticket, earlier: item.isEarlier) })
             }
-            if !agent.mentionedTickets.isEmpty {
+            if !work.mentioned.isEmpty {
                 MentionedTickets(
-                    tickets: agent.mentionedTickets, finder: finder, show: show, link: { store.link(ticket: $0.id, paneID: agent.paneID) },
+                    tickets: work.mentioned, finder: finder, show: show, link: { store.link(ticket: $0.id, paneID: agent.paneID) },
                     remove: { remove($0, earlier: false) })
             }
-            earlier
             if !isAdding { note }
         }
         // Kept current while it is on screen.
@@ -64,31 +65,6 @@ struct TicketsBlock: View {
                 SignInTroubleNote(trouble: trouble) { finder.dismiss(note) }
             } else {
                 AccessNote(message: note.message ?? "", page: note.url.flatMap(URL.init(string:))) { finder.dismiss(note) }
-            }
-        }
-    }
-
-    @ViewBuilder private var earlier: some View {
-        let tickets = agent.earlierTickets
-        let undoes = agent.canUndoClearingTickets
-        if !tickets.isEmpty || undoes {
-            HStack(spacing: 6) {
-                Text("Before /clear").foregroundStyle(Color.part(.faintText))
-                Spacer(minLength: 0)
-                if undoes {
-                    HeadingButton(title: "Undo", icon: .undo, help: "Bring back the tickets just cleared") {
-                        store.undoClearingTickets(paneID: agent.paneID)
-                    }
-                } else {
-                    HeadingButton(title: "Clear", help: "Take these off the list. Search still finds them.") {
-                        store.hideEarlierTickets(paneID: agent.paneID)
-                    }
-                }
-            }
-            .font(.system(size: 10, weight: .semibold))
-            .padding(.top, 4)
-            ForEach(tickets) { ticket in
-                TicketRow(ticket: ticket, mark: finder.mark(ticket.plugin), show: { show(ticket) }, remove: { remove(ticket, earlier: true) })
             }
         }
     }
