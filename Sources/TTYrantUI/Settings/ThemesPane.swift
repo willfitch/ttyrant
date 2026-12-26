@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 struct AppearancePane: View {
     let store: AppearanceStore
     let openFile: (URL) -> Void
+    /// The extension whose themes the user is asked to pick from.
+    @State private var choice: ThemeChoice?
 
     private var chosen: Theme { store.appearance.theme }
 
@@ -21,16 +23,50 @@ struct AppearancePane: View {
                 if let note = theme.note { SettingsListNote(text: note, isChosen: isChosen) }
             }
         } footer: {
-            ThemeActions(store: store).frame(maxWidth: .infinity, alignment: .trailing)
+            ThemeActions(store: store, importTheme: askToImport).frame(maxWidth: .infinity, alignment: .trailing)
         } details: {
             ThemeDetails(store: store, openFile: openFile)
+        }
+        .sheet(item: $choice) { choice in
+            ThemeChoiceSheet(choice: choice) { themes in
+                self.choice = nil
+                store.importThemes(themes)
+            }
+        }
+    }
+
+    private func askToImport() {
+        let panel = NSOpenPanel()
+        panel.message = "Choose a theme from TTYrant, VS Code (.json or .vsix) or iTerm2 (.itermcolors)."
+        panel.prompt = "Import"
+        panel.allowedContentTypes = ThemeFile.types
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task {
+            do {
+                let found = try await ThemeFile.read(url)
+                let themes = found.compactMap { try? $0.theme.get() }
+                if found.count > 1, !themes.isEmpty {
+                    choice = ThemeChoice(fileName: url.lastPathComponent, themes: found)
+                } else if let theme = try found.first?.theme.get() {
+                    store.importThemes([theme])
+                }
+            } catch {
+                let reason = (error as? ThemeImportProblem)?.message ?? error.localizedDescription
+                Confirm.tell("“\(url.lastPathComponent)” can’t be imported", detail: reason)
+            }
         }
     }
 }
 
 extension Theme {
     /// What the list says of it.
-    fileprivate var note: String? { isBuiltIn ? (isEdited ? "Customized" : nil) : "Yours" }
+    fileprivate var note: String? {
+        switch onlyHalf {
+        case .dark: "Dark only"
+        case .light: "Light only"
+        case nil: isBuiltIn ? (isEdited ? "Customized" : nil) : "Yours"
+        }
+    }
 }
 
 extension AppearanceStore {
@@ -39,20 +75,6 @@ extension AppearanceStore {
             "Delete “\(theme.name)”?", detail: "Its file is deleted too. This cannot be undone.", button: "Delete")
         else { return }
         removeTheme(theme.id)
-    }
-
-    fileprivate func askToImport() {
-        let panel = NSOpenPanel()
-        panel.message = "Choose a theme exported from TTYrant."
-        panel.prompt = "Import"
-        panel.allowedContentTypes = [.json]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            try importTheme(from: url)
-        } catch {
-            let reason = (error as? ThemeImportProblem)?.message ?? error.localizedDescription
-            Confirm.tell("“\(url.lastPathComponent)” can’t be imported", detail: reason)
-        }
     }
 
     fileprivate func askToExport(_ theme: Theme) {
@@ -83,6 +105,7 @@ extension AppearanceStore {
 /// Under the list, as Terminal has it: add, delete, and a menu with the rest.
 private struct ThemeActions: View {
     let store: AppearanceStore
+    let importTheme: () -> Void
 
     private var chosen: Theme { store.appearance.theme }
 
@@ -98,7 +121,7 @@ private struct ThemeActions: View {
                 Button("Restore Default…") { store.askToRestore(chosen) }
                     .disabled(!chosen.isBuiltIn || (!chosen.isEdited && store.canChangeTheme))
                 Divider()
-                Button("Import…") { store.askToImport() }
+                Button("Import…") { importTheme() }
                 Button("Export…") { store.askToExport(chosen) }
             } label: {
                 IconView(.settings, size: 14)
@@ -154,7 +177,7 @@ struct ThemePicture: View {
 }
 
 /// What the theme in use sets, open to change, and the app's own font.
-private struct ThemeDetails: View {
+struct ThemeDetails: View {
     let store: AppearanceStore
     let openFile: (URL) -> Void
     /// Whether what is below the first sections is there yet. It comes right
@@ -188,6 +211,11 @@ private struct ThemeDetails: View {
 
     private var half: WritableKeyPath<Theme, Theme.Colors> { appearance.systemIsDark ? \.dark : \.light }
 
+    /// A section's title, with the half on show when there are two.
+    private func title(_ name: String) -> String {
+        theme.onlyHalf != nil ? name : appearance.systemIsDark ? "\(name), dark" : "\(name), light"
+    }
+
     /// A well for a color of the half on show.
     private func well(_ title: String, shown: String?, set: @escaping (inout Theme.Colors, String) -> Void) -> ColorWell {
         ColorWell(title: title, hex: shown) { hex in
@@ -220,6 +248,7 @@ private struct ThemeDetails: View {
                                 ThemeNameField(store: store, id: theme.id).id(theme.id)
                             }
                         }
+                        if let half = theme.onlyHalf { missingHalf(of: half) }
                         backgrounds
                         terminalColors
                     }
@@ -270,12 +299,22 @@ private struct ThemeDetails: View {
         }
     }
 
+    private func missingHalf(of half: Theme.Half) -> some View {
+        let missing = half == .dark ? "light" : "dark"
+        return Section {
+            LabeledContent("This theme has only \(half.rawValue) colors, so it looks the same in \(missing) mode.") {
+                Button("Add \(missing.capitalized) Colors") { store.editTheme { $0.addMissingHalf() } }
+                    .help("Starts with those of \(Theme.standard.name)")
+            }
+        }
+    }
+
     private var backgrounds: some View {
         Section {
             row("App border", shown: appearance.colors.appBorder) { $0.appBorder = $1 }
             row("Panels", shown: appearance.colors.panelBackground) { $0.panelBackground = $1 }
         } header: {
-            Text(appearance.systemIsDark ? "Backgrounds, dark" : "Backgrounds, light")
+            Text(title("Backgrounds"))
         }
     }
 
@@ -297,7 +336,7 @@ private struct ThemeDetails: View {
                 }
             }
         } header: {
-            Text(appearance.systemIsDark ? "Terminal, dark" : "Terminal, light")
+            Text(title("Terminal"))
         }
     }
 
@@ -307,7 +346,7 @@ private struct ThemeDetails: View {
                 PartGroup(store: store, group: group, half: half)
             }
         } header: {
-            Text(appearance.systemIsDark ? "App colors, dark" : "App colors, light")
+            Text(title("App colors"))
         }
     }
 
@@ -398,7 +437,9 @@ struct PartGroup: View {
 
     private var theme: Theme { store.appearance.theme }
     private var parts: [ThemePart] { ThemePart.allCases.filter { $0.group == group } }
-    private var title: String { group == "changes" ? "Diff" : group.capitalized }
+    private var title: String { Self.title(of: group) }
+
+    static func title(of group: String) -> String { group == "changes" ? "Diff" : group.capitalized }
 
     /// The three colors of an agent's usage are with the agents' own.
     private var stops: [UsageStop] { group == "agents" ? UsageStop.all : [] }
@@ -503,7 +544,7 @@ struct PartGroup: View {
 
 /// The three colors an agent's usage goes through on its way to the mark.
 /// Not `ThemePart`s, as the color between them is a blend.
-private struct UsageStop {
+struct UsageStop {
     let title: String
     let path: WritableKeyPath<UsageColors, RGB>
 

@@ -18,15 +18,14 @@ private struct PendingChord {
 
 struct KeybindingsPane: View {
     let store: KeybindingStore
-    let query: String
     let openFile: (URL) -> Void
     let newShortcut: () -> Void
+    @Binding var search: String
 
     @State private var pending: PendingChord?
     @State private var foundChord: KeyChord?
     @State private var changedOnly = false
     @State private var confirmsResetAll = false
-    @State private var search = ""
     /// The groups the user has opened, kept between visits.
     @AppStorage("settings.keybindings.openGroups") private var openGroupsText = ""
 
@@ -82,10 +81,8 @@ struct KeybindingsPane: View {
 
     private var keybindings: Keybindings { store.keybindings }
 
-    /// True when `text` passes both the settings window's search and this page's.
     private func matches(_ text: String) -> Bool {
-        (query.isEmpty || text.localizedCaseInsensitiveContains(query))
-            && (search.isEmpty || text.localizedCaseInsensitiveContains(search))
+        search.isEmpty || text.localizedCaseInsensitiveContains(search)
     }
 
     private func shows(_ action: ActionID, in group: String) -> Bool {
@@ -106,7 +103,7 @@ struct KeybindingsPane: View {
             .filter { !$0.1.isEmpty }
     }
 
-    private var filtering: Bool { !query.isEmpty || !search.isEmpty || foundChord != nil || changedOnly }
+    private var filtering: Bool { !search.isEmpty || foundChord != nil || changedOnly }
 
     /// Applies an edit at once, or holds it for the user when `chord` already
     /// belongs to something other than `owner`.
@@ -129,7 +126,7 @@ struct KeybindingsPane: View {
         let sends = keybindings.sendBindings.filter { showsCustom($0.chord, text: $0.text, kind: "text") }
         let commands = keybindings.commandBindings.filter { showsCustom($0.chord, text: $0.command.command, kind: "command") }
         let groups = groups
-        SettingsPage(section: .keybindings, showsHeader: query.isEmpty) {
+        SettingsPage(section: .keybindings) {
             if !keybindings.problems.isEmpty {
                 Section("Skipped Entries in the File") {
                     ForEach(keybindings.problems, id: \.self) { problem in
@@ -224,15 +221,13 @@ struct KeybindingsPane: View {
                 }
             }
 
-            if query.isEmpty {
-                Section {
-                    HStack {
-                        Button("Open Keybindings File") {
-                            store.ensureFileExists()
-                            openFile(KeybindingStore.fileURL)
-                        }
-                        Spacer()
+            Section {
+                HStack {
+                    Button("Open Keybindings File") {
+                        store.ensureFileExists()
+                        openFile(KeybindingStore.fileURL)
                     }
+                    Spacer()
                 }
             }
         }

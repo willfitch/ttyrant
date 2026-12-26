@@ -3,7 +3,7 @@ import Foundation
 /// Every theme there is: the built-in ones, with the user's changes to them,
 /// then the user's own by name. Each file in the themes folder is one theme,
 /// named by its id. A built-in theme's file holds only what was changed; any
-/// other must have both halves.
+/// other must have a whole dark or light half, or both.
 ///
 /// `{"name": "Sea", "dark": {"foreground": "#d2d4da", "background": "#17191d", "ansi": [16 colors], "cursor": "#ff9f0a", "selection": "#334455", "panelBackground": "#101214", "appBorder": "#35373a", "usageColors": [3 colors], "agents": {"blocked": "#ff5555"}}, "light": {...}, "backgroundOpacity": 0.9, "backgroundBlur": true, "font": {"family": "Menlo", "size": 13, "bold": false}, "cursor": {"shape": "bar", "blink": false}}`
 /// The colors of the parts of the app are in five groups: see `ThemePart`.
@@ -63,22 +63,13 @@ public struct ThemeLibrary: Equatable, Sendable {
     /// A theme to start from: the standard one as shipped, not added yet.
     public func newTheme() -> Theme { copy(.standard, named: "New Theme") }
 
-    /// The theme in a file from elsewhere, not added yet. It gets a name and
-    /// an id of its own, so it never takes the place of a theme already here.
+    /// The theme under a name and an id of its own, not added yet, so that
+    /// one from elsewhere never takes the place of a theme already here.
+    public func renamed(_ theme: Theme) -> Theme { copy(theme, named: theme.name) }
+
+    /// The theme in a file exported from TTYrant, not added yet.
     public func theme(importing data: Data, from fileName: String) throws(ThemeImportProblem) -> Theme {
-        let read = FileFormat.theme.read(data)
-        if case .newer = read.status {
-            throw ThemeImportProblem(message: "It was saved by a newer TTYrant. Update TTYrant to use it.")
-        }
-        guard read.status.allowsWriting else { throw ThemeImportProblem(message: "Its version must be a whole number.") }
-        // An id no built-in theme has: the file must have both halves.
-        switch Theme.read(read.body ?? Data(), id: "") {
-        case .success(let theme):
-            // Read as an empty name when the file has none.
-            return copy(theme, named: theme.name.isEmpty ? fileName : theme.name)
-        case .failure(let failure):
-            throw ThemeImportProblem(message: failure.reason)
-        }
+        renamed(try Theme(exported: data, fileName: fileName))
     }
 
     /// `base`, with a number when that name is taken.
@@ -107,6 +98,24 @@ public struct ThemeImportProblem: Error, Equatable {
 }
 
 extension Theme {
+    /// Reads a whole theme, as `exported()` writes it. Its id is empty.
+    init(exported data: Data, fileName: String) throws(ThemeImportProblem) {
+        let read = FileFormat.theme.read(data)
+        if case .newer = read.status {
+            throw ThemeImportProblem(message: "It was saved by a newer TTYrant. Update TTYrant to use it.")
+        }
+        guard read.status.allowsWriting else { throw ThemeImportProblem(message: "Its version must be a whole number.") }
+        // An id no built-in theme has: the file must have a whole half.
+        switch Theme.read(read.body ?? Data(), id: "") {
+        case .success(let theme):
+            self = theme
+            // Read as an empty name when the file has none.
+            if name.isEmpty { name = fileName }
+        case .failure(let failure):
+            throw ThemeImportProblem(message: failure.reason)
+        }
+    }
+
     struct FileProblem: Error, Equatable {
         let id: String
         let reason: String
@@ -126,8 +135,9 @@ extension Theme {
             theme = shipped
         } else {
             func half(_ name: String) -> Colors? {
-                guard let entries = object[name] as? [String: Any] else {
-                    problems.append("It has no \(name) colors; a theme needs dark and light.")
+                guard let entry = object[name] else { return nil }
+                guard let entries = entry as? [String: Any] else {
+                    problems.append("\(name) must be an object with colors.")
                     return nil
                 }
                 let missing = ["foreground", "background", "ansi"].filter { entries[$0] == nil }
@@ -148,10 +158,10 @@ extension Theme {
                 return whole
             }
             let (dark, light) = (half("dark"), half("light"))
-            guard let dark, let light else {
+            guard problems.isEmpty, var own = Theme(id: id, name: id, dark: dark, light: light) else {
+                if problems.isEmpty { problems.append("It has no colors; a theme needs dark or light ones, or both.") }
                 return .failure(FileProblem(id: id, reason: problems.joined(separator: " ")))
             }
-            var own = Theme(id: id, name: id, dark: dark, light: light)
             if let name = object["name"] {
                 if let name = name as? String, !name.trimmingCharacters(in: .whitespaces).isEmpty {
                     own.name = name
@@ -235,7 +245,7 @@ extension Theme {
     private func object(changedFrom shipped: Theme?) -> [String: Any] {
         var object: [String: Any] = [:]
         if shipped == nil { object["name"] = name }
-        for (key, half) in [("dark", \Theme.dark), ("light", \Theme.light)] {
+        for (key, half) in [("dark", \Theme.dark), ("light", \Theme.light)] where onlyHalf == nil || onlyHalf?.rawValue == key {
             let entries = self[keyPath: half].entries(changedFrom: shipped?[keyPath: half])
             if !entries.isEmpty { object[key] = entries }
         }

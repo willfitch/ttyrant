@@ -66,7 +66,8 @@ It is written in Swift with AppKit, and it runs only on macOS.
 - **Plain-text config.** Settings, keybindings and themes live in
   `~/.config/ttyrant` and apply live when the files change, with no restart.
   The settings window edits the same files.
-- **Themes.** Light and dark themes that can follow the system appearance.
+- **Themes.** Light and dark themes that can follow the system appearance. Imports
+  color themes from VS Code (`.json`, `.vsix`) and iTerm2 (`.itermcolors`).
 - **Updates.** Checks for new releases and installs them (via Sparkle).
 
 ## Links

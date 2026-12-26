@@ -135,16 +135,23 @@ extension SharedThemeTests {
         #expect(built < 30)
     }
 
-    /// Scrolling the cards moves nothing over them, and what is over them
-    /// leaves them half the panel however much of it there is.
-    @Test(arguments: [0, 60]) func theCardsScrollUnderWhatStaysInPlace(subagents: Int) async throws {
+    /// Scrolling moves nothing of how the agent stands or what it asks, which
+    /// leave the rest half the panel however many calls wait.
+    @Test(arguments: [0, 60]) func theRestScrollsUnderWhatStaysInPlace(asked: Int) async throws {
         let model = try model(turns: 60)
-        for id in 0..<subagents {
+        // Of the rest, however many there are.
+        for id in 0..<60 {
             try send(
                 #"{"hook_event_name":"SubagentStart","agent_id":"a\#(id)","agent_type":"Explore","session_id":"s"}"#,
                 to: model.store)
         }
-        #expect(model.store.roster["p"]?.subagents.count == subagents)
+        for id in 0..<asked {
+            var request = try #require(AgentEvent(paneID: "p", payload: Data(
+                #"{"hook_event_name":"PermissionRequest","tool_name":"Bash","session_id":"s","tool_input":{"command":"make \#(id)"}}"#.utf8)))
+            request.requestID = "r\(id)"
+            model.store.apply(request)
+        }
+        #expect(model.store.roster["p"]?.approvals.count == asked)
         let view = AgentDetailView.hosted(model)
         let window = show(view)
         defer { window.close() }
@@ -164,7 +171,7 @@ extension SharedThemeTests {
         let before = fromTop(pinned)
         let contents = try #require(pinned.documentView).frame.height
         #expect(before.height > 0)
-        #expect(subagents > 0 ? contents > before.height : abs(contents - before.height) <= 1)
+        #expect(asked > 0 ? contents > before.height : abs(contents - before.height) <= 1)
         #expect(fromTop(cards).minY >= before.maxY)
         #expect(fromTop(cards).height > view.bounds.height / 3)
 

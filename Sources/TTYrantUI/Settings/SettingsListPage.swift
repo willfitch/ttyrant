@@ -23,6 +23,9 @@ struct SettingsListPage<Sidebar: View, Footer: View, Details: View>: View {
                 Divider()
                 details
             }
+            // macOS makes the scroll views reach up under the title bar, where
+            // their rows would be drawn over the title.
+            .clipped()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }

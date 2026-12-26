@@ -149,9 +149,14 @@ final class AppearanceStore {
     /// Adds a theme that starts as the standard one, and uses it.
     func newTheme() { add(library.newTheme()) }
 
-    /// Adds the theme in a file from elsewhere, and uses it.
-    func importTheme(from url: URL) throws {
-        add(try library.theme(importing: Data(contentsOf: url), from: url.deletingPathExtension().lastPathComponent))
+    /// Adds themes from elsewhere, each under a name not taken yet, and uses the first.
+    func importThemes(_ themes: [Theme]) {
+        let added = themes.map { theme in
+            let own = library.renamed(theme)
+            add(own)
+            return own
+        }
+        if let first = added.first { use(first) }
     }
 
     private func add(_ theme: Theme) {
