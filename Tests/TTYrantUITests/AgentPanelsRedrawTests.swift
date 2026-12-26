@@ -198,6 +198,8 @@ import TTYrantKit
         return try #require(bitmap.tiffRepresentation)
     }
 
+    /// The tick is waited for: on a busy machine a fixed sleep can end before
+    /// the main thread has drawn it.
     @Test func anElapsedTimeCountsUntilItEnds() async throws {
         let start = Date(timeIntervalSinceNow: -5)
         for (end, counts) in [(nil, true), (start.addingTimeInterval(3), false)] as [(Date?, Bool)] {
@@ -206,8 +208,12 @@ import TTYrantKit
             defer { window.close() }
             try await Task.sleep(for: .milliseconds(500))
             let before = try picture(of: view)
-            try await Task.sleep(for: .milliseconds(2200))
-            #expect(try (picture(of: view) != before) == counts)
+            if counts {
+                #expect(try await waitUntil(every: .milliseconds(100)) { try picture(of: view) != before })
+            } else {
+                try await Task.sleep(for: .milliseconds(2200))
+                #expect(try picture(of: view) == before)
+            }
         }
     }
 }
