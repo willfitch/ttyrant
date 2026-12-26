@@ -324,6 +324,11 @@ final class TicketFinder {
         }
     }
 
+    /// The sign-in that could not be read, when that is what a note of the agent's says.
+    func trouble(behind note: TicketStanding, for agent: Agent) -> SignInTrouble? {
+        agent.ticketQuestions.lazy.compactMap { self.signInTrouble($0.plugin) }.first { $0.message == note.message }
+    }
+
     func dismiss(_ note: TicketStanding) {
         if let message = note.message { dismissed.insert(message) }
     }
