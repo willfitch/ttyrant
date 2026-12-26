@@ -173,7 +173,8 @@ final class TicketsPanelModel {
     /// Something may have happened to the ticket on show, when it is among
     /// these: reads it again, unless that was just done. Nil is any ticket.
     func refreshShown(among ids: Set<AgentTicket.ID>? = nil, at date: Date = Date()) {
-        guard keepers > 0, let shown, !isLoading, ids?.contains(shown.listed.id) ?? true else { return }
+        // After a change it is read again anyway.
+        guard keepers > 0, let shown, !isLoading, shown.sending == nil, ids?.contains(shown.listed.id) ?? true else { return }
         let failed = shown.problem != nil || shown.commentsProblem != nil
         let delay = failed ? TicketFinder.failedReadDelay : TicketFinder.recentDelay
         if tried.map({ date.timeIntervalSince($0) >= delay }) ?? true { load() }
