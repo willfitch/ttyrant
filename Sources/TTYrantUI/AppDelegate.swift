@@ -122,8 +122,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
-        ) { [agents] _ in
-            MainActor.assumeIsolated { agents.refreshPulls() }
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.refreshOpenTickets()
+                self?.agents.wokeUp()
+            }
         }
         appearanceStore.start()
         gitHubFellBack = appearance.gitHubFallsBackToCLI
@@ -435,9 +438,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidBecomeActive(_ notification: Notification) {
         connections.queries.reload()
+        refreshOpenTickets()
         agents.isInFront(true)
         controllers.first { $0.window?.isKeyWindow == true }?.markActivePaneSeen()
     }
+
+    /// Has the Tickets panels read their tickets again. Goes before the agents'
+    /// lists, which then need not ask about the same ones.
+    private func refreshOpenTickets() { controllers.forEach { $0.ticketsModel.refreshShown() } }
 
     func applicationDidResignActive(_ notification: Notification) { agents.isInFront(false) }
 

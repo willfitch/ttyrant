@@ -147,6 +147,38 @@ import TTYrantKit
         #expect(model.shown?.ticket != nil && model.readsComments)
     }
 
+    @Test func theTicketOnShowIsReadAgainButNotAtEachSwitch() async throws {
+        let platform = Platform()
+        let model = open(platform)
+        // Dates of its own, as the tests may wait long for the main thread.
+        let start = Date()
+        func later() -> Date { Date() + TicketFinder.recentDelay }
+        model.restore(Self.listed("A-1"))
+        // Hidden, it is left alone.
+        model.refreshShown(at: later())
+        #expect(!model.isLoading)
+        let panel = Task { await model.keepCurrent() }
+        defer { panel.cancel() }
+        await platform.answer(.success(TicketAnswer(ticket: Self.ticket("A-1"))), .success(TicketComments()))
+        await waitUntil { !model.isLoading }
+        model.refreshShown(at: start + TicketFinder.recentDelay - 1)
+        #expect(!model.isLoading)
+        model.refreshShown(at: later())
+        #expect(model.isLoading)
+        // One reading is under way.
+        model.refreshShown(at: later())
+        await platform.answer(
+            .success(TicketAnswer(ticket: Self.ticket("A-1", status: "Done"))),
+            .success(TicketComments(comments: [TicketComment(id: "1", body: "One")])))
+        await waitUntil { !model.isLoading }
+        #expect(model.shown?.ticket?.status.name == "Done" && model.shown?.comments?.count == 1)
+        #expect(platform.tickets.isEmpty && platform.comments.isEmpty)
+        panel.cancel()
+        await panel.value
+        model.refreshShown(at: later() + 1000)
+        #expect(!model.isLoading)
+    }
+
     @Test func whatStandsInTheWayIsSaidWithWhereToGo() async throws {
         let platform = Platform()
         let model = open(platform)

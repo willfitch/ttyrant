@@ -74,6 +74,8 @@ final class TicketFinder {
     static let failureDelay: TimeInterval = 10 * 60
     /// How old what is known of a listed ticket gets while it is on show.
     static let refreshDelay: TimeInterval = 5 * 60
+    /// The same when something may have happened to it, as when the app comes to the front.
+    static let recentDelay: TimeInterval = 30
 
     /// Why a question has no answer yet, as its plugin said.
     private var standings: [TicketQuestion: TicketStanding] = [:]
@@ -90,6 +92,8 @@ final class TicketFinder {
     @ObservationIgnored private var asking: Set<Asked> = []
     @ObservationIgnored private var nextTry: [TicketQuestion: Date] = [:]
     @ObservationIgnored private var refreshed: [AgentTicket.ID: Date] = [:]
+    /// The panes whose tickets are on screen, and in how many places.
+    @ObservationIgnored private var onScreen: [String: Int] = [:]
 
     init(defaults: UserDefaults? = nil) {
         self.defaults = defaults
@@ -236,15 +240,43 @@ final class TicketFinder {
         return held?.questions.contains(question) == true && nextTry[question].map { $0 <= Date() } ?? true
     }
 
-    /// Asks how the tickets a pane shows stand now, when that was a while ago.
-    func refresh(pane: String) {
+    /// Keeps a pane's tickets current for as long as they are on screen, until its task is canceled.
+    func keepCurrent(pane: String) async {
+        onScreen[pane, default: 0] += 1
+        defer { onScreen[pane] = onScreen[pane].flatMap { $0 > 1 ? $0 - 1 : nil } }
+        // Just opened, they are looked at now.
+        refreshShown(pane: pane)
+        while !Task.isCancelled {
+            retry(pane: pane)
+            refresh(pane: pane, olderThan: Self.refreshDelay)
+            try? await Task.sleep(for: .seconds(60))
+        }
+    }
+
+    /// Something may have happened to the tickets of a pane, or of all: asks
+    /// about those on screen. The others are asked about once they are shown.
+    func refreshShown(pane: String? = nil, at date: Date = Date()) {
+        for shown in onScreen.keys where pane == nil || shown == pane {
+            refresh(pane: shown, olderThan: Self.recentDelay, at: date)
+        }
+    }
+
+    /// Somebody else asks about a ticket and passes on the answer.
+    func isAsked(_ ticket: AgentTicket.ID, at date: Date = Date()) { refreshed[ticket] = date }
+
+    /// Asks how a pane's tickets stand now, but for those asked about within `age`.
+    private func refresh(pane: String, olderThan age: TimeInterval, at date: Date = Date()) {
         guard let agent = agents().first(where: { $0.paneID == pane }) else { return }
         let plugins = plugins()
-        let due = (agent.tickets + agent.mentionedTickets + agent.earlierTickets).filter { ticket in
-            plugins.contains { $0.id == ticket.plugin }
-                && refreshed[ticket.id].map { -$0.timeIntervalSinceNow >= Self.refreshDelay } ?? true
+        var due: [AgentTicket] = []
+        for ticket in agent.tickets + agent.mentionedTickets + agent.earlierTickets {
+            guard plugins.contains(where: { $0.id == ticket.plugin }),
+                refreshed[ticket.id].map({ date.timeIntervalSince($0) >= age }) ?? true
+            else { continue }
+            // Noted at once, as another agent may have it too.
+            refreshed[ticket.id] = date
+            due.append(ticket)
         }
-        for ticket in due { refreshed[ticket.id] = Date() }
         guard !due.isEmpty else { return }
         Task {
             for ticket in due {

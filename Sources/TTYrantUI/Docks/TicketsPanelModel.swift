@@ -83,6 +83,8 @@ final class TicketsPanelModel {
     private static let earlierLimit = 20
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var tried: Date?
+    /// Whether the panel is on screen.
+    @ObservationIgnored private var isOnScreen = false
     /// Whether the last reading found no plugin to ask.
     @ObservationIgnored private var lacksPlugin = false
 
@@ -153,6 +155,27 @@ final class TicketsPanelModel {
     /// Why there is no sign-in for the ticket on show, though the user is signed in.
     var signInTrouble: SignInTrouble? { shown.flatMap { finder.signInTrouble($0.listed.plugin) } }
 
+    /// Keeps the ticket on show current while the panel is on screen, until its task is canceled.
+    func keepCurrent() async {
+        isOnScreen = true
+        defer { isOnScreen = false }
+        // Nothing that happened while it was hidden was heard of.
+        refreshShown()
+        while !Task.isCancelled {
+            refresh()
+            try? await Task.sleep(for: .seconds(60))
+        }
+    }
+
+    /// Something may have happened to the ticket on show: reads it again, unless that was just done.
+    func refreshShown(at date: Date = Date()) {
+        guard isOnScreen, shown != nil, !isLoading else { return }
+        if tried.map({ date.timeIntervalSince($0) >= TicketFinder.recentDelay }) ?? true { load() }
+    }
+
+    /// For the tests, which cannot wait until it was a while ago.
+    func isTried(at date: Date) { tried = date }
+
     /// Reads the ticket on show again, when that was a while ago or did not work.
     func refresh() {
         guard let shown, !isLoading else { return }
@@ -174,6 +197,8 @@ final class TicketsPanelModel {
             return
         }
         isLoading = true
+        // The agents' lists are given the answer.
+        finder.isAsked(listed.id)
         loading = Task {
             async let ticket: Void = readTicket(listed, plugin)
             async let comments: Void = readComments(listed, plugin)
