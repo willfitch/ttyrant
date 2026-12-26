@@ -123,7 +123,6 @@ private struct SettingsHeader: View {
 /// section's name appears there as the name in the header card scrolls away.
 struct SettingsPage<Content: View>: View {
     let section: SettingsSection
-    var showsHeader = true
     @ViewBuilder var content: Content
 
     @State private var headerTitleTop = HeaderTitleKey.defaultValue
@@ -132,7 +131,7 @@ struct SettingsPage<Content: View>: View {
 
     var body: some View {
         Form {
-            if showsHeader { SettingsHeader(section: section) }
+            SettingsHeader(section: section)
             content
         }
         .formStyle(.grouped)
@@ -165,23 +164,56 @@ struct SettingsPage<Content: View>: View {
     }
 }
 
-/// The floating panel on the left: a search field and the sections.
+/// The floating panel on the left: a search field, and the sections or what
+/// the search found.
 private struct SettingsSidebar: View {
-    @Binding var section: SettingsSection
-    @Binding var query: String
+    @Bindable var place: SettingsPlace
+    let keybindings: KeybindingStore
+    let plugins: PluginStore
+    /// The list of sections comes back when the search is cleared, and must
+    /// not take the keyboard from the field then.
+    @State private var hasSearched = false
 
     var body: some View {
+        let results = place.isSearching
+            ? SettingsIndex.results(
+                for: place.query,
+                in: SettingsIndex.settings(keybindings: keybindings.keybindings, plugins: plugins.entries))
+            : []
         VStack(spacing: 2) {
             HStack(spacing: 6) {
                 IconView(.search).foregroundStyle(.secondary)
-                TextField("Search", text: $query).textFieldStyle(.plain)
+                TextField("Search", text: $place.query)
+                    .textFieldStyle(.plain)
+                    .onSubmit { if place.picked == nil, let first = results.first { place.pick(first) } }
+                    .onKeyPress(.upArrow) { step(-1, in: results) }
+                    .onKeyPress(.downArrow) { step(1, in: results) }
+                    .onKeyPress(.escape) {
+                        guard !place.query.isEmpty else { return .ignored }
+                        place.query = ""
+                        return .handled
+                    }
+                if !place.query.isEmpty {
+                    Button {
+                        place.query = ""
+                    } label: {
+                        IconView(.dismissCircleFilled).foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Clear the search")
+                    .accessibilityLabel("Clear the search")
+                }
             }
             .padding(.horizontal, 8)
             .frame(height: 28)
             .background(.quaternary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .padding(.bottom, 10)
 
-            SidebarList(items: SettingsSection.allCases, selection: $section, takesFocus: true)
+            if place.isSearching {
+                SettingsResultList(results: results, picked: place.picked, pick: place.pick)
+            } else {
+                SidebarList(items: SettingsSection.allCases, selection: $place.section, takesFocus: !hasSearched)
+            }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 10)
@@ -189,6 +221,13 @@ private struct SettingsSidebar: View {
         .padding(.top, SettingsView.titleBarHeight)
         .padding(.bottom, 10)
         .sidebarPanel(width: SettingsView.sidebarWidth)
+        .onChange(of: place.query) { hasSearched = true }
+    }
+
+    private func step(_ offset: Int, in results: [SettingsResult]) -> KeyPress.Result {
+        guard !results.isEmpty else { return .ignored }
+        place.step(offset, in: results)
+        return .handled
     }
 }
 
@@ -211,7 +250,6 @@ struct SettingsView: View {
     let scrollbackOver: (Int) -> Int
 
     @Bindable var place: SettingsPlace
-    @State private var query = ""
 
     private var section: SettingsSection {
         get { place.section }
@@ -222,7 +260,7 @@ struct SettingsView: View {
         // Fixed columns in a plain stack: a split view would add a divider
         // to drag and its own ideas about the title bar.
         HStack(spacing: 0) {
-            SettingsSidebar(section: $place.section, query: $query)
+            SettingsSidebar(place: place, keybindings: keybindings, plugins: plugins)
             Group {
                 switch section {
                 case .general: GeneralPane(store: appearance)
@@ -236,24 +274,65 @@ struct SettingsView: View {
                 case .plugins:
                     PluginsPane(
                         store: plugins, accounts: accounts, agents: agents, showAccounts: { section = .accounts },
-                        openFile: openFile)
-                case .keybindings: KeybindingsPane(store: keybindings, query: query, openFile: openFile, newShortcut: newShortcut)
+                        openFile: openFile, chosen: $place.plugin)
+                case .keybindings:
+                    KeybindingsPane(
+                        store: keybindings, openFile: openFile, newShortcut: newShortcut, search: $place.shortcutSearch)
+                        // Another pick starts without the filters left from before, which could hide it.
+                        .id(place.shortcutPicks)
                 }
             }
             .frame(width: Self.detailWidth)
         }
         .ignoresSafeArea(.container, edges: .top)
-        .onChange(of: query) {
-            if !query.isEmpty { section = .keybindings }
-        }
     }
 }
 
-/// Which page Settings is on.
+/// Which page Settings is on, and what is searched for.
 @MainActor
 @Observable
 final class SettingsPlace {
-    var section = SettingsSection.general
+    var section = SettingsSection.general {
+        didSet {
+            guard section != oldValue else { return }
+            picked = nil
+            plugin = nil
+            shortcutSearch = ""
+        }
+    }
+    var query = "" {
+        didSet { if query != oldValue { picked = nil } }
+    }
+    var isSearching: Bool { !query.allSatisfy(\.isWhitespace) }
+
+    /// The result on show, until another page or search is.
+    private(set) var picked: SettingsResult?
+    /// The plugin chosen on the Plugins page.
+    var plugin: String?
+    /// What the Keyboard Shortcuts page is narrowed to.
+    var shortcutSearch = ""
+    private(set) var shortcutPicks = 0
+
+    func pick(_ result: SettingsResult) {
+        section = result.section
+        picked = result
+        switch result.target {
+        case .page: shortcutSearch = ""
+        case .setting: break
+        case .plugin(let id): plugin = id
+        case .shortcuts(let text):
+            shortcutSearch = text
+            shortcutPicks += 1
+        }
+    }
+
+    /// Picks the result `offset` places from the one on show; the first when none is.
+    func step(_ offset: Int, in results: [SettingsResult]) {
+        guard !results.isEmpty else { return }
+        guard let index = picked.flatMap(results.firstIndex(of:)) else { return pick(results[0]) }
+        let next = results[min(max(index + offset, 0), results.count - 1)]
+        if next != picked { pick(next) }
+    }
 }
 
 @MainActor
@@ -303,6 +382,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     /// Shows the page with this id. False when there is none.
     func show(page id: String) -> Bool {
         guard let section = SettingsSection.named(id) else { return false }
+        place.query = ""
         place.section = section
         show()
         return true

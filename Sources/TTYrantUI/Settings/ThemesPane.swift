@@ -177,7 +177,7 @@ struct ThemePicture: View {
 }
 
 /// What the theme in use sets, open to change, and the app's own font.
-private struct ThemeDetails: View {
+struct ThemeDetails: View {
     let store: AppearanceStore
     let openFile: (URL) -> Void
     /// Whether what is below the first sections is there yet. It comes right
@@ -437,7 +437,9 @@ struct PartGroup: View {
 
     private var theme: Theme { store.appearance.theme }
     private var parts: [ThemePart] { ThemePart.allCases.filter { $0.group == group } }
-    private var title: String { group == "changes" ? "Diff" : group.capitalized }
+    private var title: String { Self.title(of: group) }
+
+    static func title(of group: String) -> String { group == "changes" ? "Diff" : group.capitalized }
 
     /// The three colors of an agent's usage are with the agents' own.
     private var stops: [UsageStop] { group == "agents" ? UsageStop.all : [] }
@@ -542,7 +544,7 @@ struct PartGroup: View {
 
 /// The three colors an agent's usage goes through on its way to the mark.
 /// Not `ThemePart`s, as the color between them is a blend.
-private struct UsageStop {
+struct UsageStop {
     let title: String
     let path: WritableKeyPath<UsageColors, RGB>
 
