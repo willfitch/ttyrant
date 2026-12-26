@@ -111,15 +111,15 @@ struct RoutineFields: View {
                     if syntax.hasDefaults {
                         TextField("No default", text: self.argument(argument.id, \.defaultValue)).frame(width: 130).fixedSize()
                     }
-                    ToolButton(icon: .arrowUp, help: "Move up") { model.edit { $0.arguments.swapAt(place, place - 1) } }
+                    IconButton(place: .toolbar, icon: .arrowUp, help: "Move up") { model.edit { $0.arguments.swapAt(place, place - 1) } }
                         .disabled(place == 0)
-                    ToolButton(icon: .arrowDown, help: "Move down") { model.edit { $0.arguments.swapAt(place, place + 1) } }
+                    IconButton(place: .toolbar, icon: .arrowDown, help: "Move down") { model.edit { $0.arguments.swapAt(place, place + 1) } }
                         .disabled(place == header.arguments.count - 1)
-                    ToolButton(icon: .subtract, help: "Remove") { model.edit { $0.arguments.removeAll { $0.id == argument.id } } }
+                    IconButton(place: .toolbar, icon: .subtract, help: "Remove") { model.edit { $0.arguments.removeAll { $0.id == argument.id } } }
                 }
             }
             // The sign itself in line with the fields, not the patch around it.
-            ToolButton(icon: .addCircle, help: "Add an argument") { model.addArgument() }.padding(.leading, -5)
+            IconButton(place: .toolbar, icon: .addCircle, help: "Add an argument") { model.addArgument() }.padding(.leading, -5)
         }
     }
 

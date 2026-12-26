@@ -323,15 +323,15 @@ struct AgentsPanelView: View {
                     .font(font.weight(.semibold))
                     .foregroundStyle(Color.part(.text))
                 Spacer()
-                PanelHeaderButton(
+                IconButton(
                     icon: .stack, help: model.groupsByWorkspace ? "Stop Grouping by Workspace" : "Group by Workspace",
                     isOn: model.groupsByWorkspace, action: model.toggleGrouping)
-                PanelHeaderButton(icon: .add, help: "New Agent", action: model.onNew)
-                PanelHeaderButton(icon: .delete, help: model.clearScopeHelp, action: model.onClearFinished)
-                PanelHeaderButton(
+                IconButton(icon: .add, help: "New Agent", action: model.onNew)
+                IconButton(icon: .delete, help: model.clearScopeHelp, action: model.onClearFinished)
+                IconButton(
                     icon: .panelRight, help: model.showsDetail ? "Hide Detail" : "Show Detail",
                     action: model.onToggleDetail)
-                PanelHeaderButton(icon: .subtract, help: "Hide", action: model.onHide)
+                IconButton(icon: .subtract, help: "Hide", action: model.onHide)
             }
             .padding(.leading, 14)
             .padding(.trailing, 8)

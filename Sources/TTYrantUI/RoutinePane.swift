@@ -577,7 +577,7 @@ struct RoutineView: View {
                 .fontWeight(.semibold).lineLimit(1).truncationMode(.tail)
             Text(model.whereItIs).opacity(0.55).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 8)
-            ToolButton(icon: .refresh, help: model.isNew ? "Start over" : "Read the \(model.kind) again, without your changes") { model.reload() }
+            IconButton(place: .toolbar, icon: .refresh, help: model.isNew ? "Start over" : "Read the \(model.kind) again, without your changes") { model.reload() }
                 .disabled(model.phase == .loading || (model.isNew && !model.isEdited))
         }
         .padding(.horizontal, 8)

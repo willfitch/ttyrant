@@ -33,11 +33,11 @@ struct TicketsPanelView: View {
                     if model.isLoading {
                         ProgressView().controlSize(.small).frame(width: 24, height: 24).help("Loading")
                     } else {
-                        PanelHeaderButton(icon: .refresh, help: "Refresh") { model.load() }
+                        IconButton(icon: .refresh, help: "Refresh") { model.load() }
                     }
-                    PanelHeaderButton(icon: .globe, help: "Open in Browser") { ticket.openInBrowser() }
+                    IconButton(icon: .globe, help: "Open in Browser") { ticket.openInBrowser() }
                 }
-                PanelHeaderButton(icon: .subtract, help: "Hide", action: model.onHide)
+                IconButton(icon: .subtract, help: "Hide", action: model.onHide)
             }
             .padding(.leading, 14)
             .padding(.trailing, 8)

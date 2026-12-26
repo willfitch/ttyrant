@@ -405,7 +405,7 @@ struct MacroEditorView: View {
                 }
                 .disabled(!model.canRun)
                 .help("Run the \(model.kind == .query ? "query" : "script") as it is now in a new tab (⌘↩)")
-                ToolButton(icon: .refresh, help: model.isNew ? "Start over" : "Go back to the saved macro, without your changes") {
+                IconButton(place: .toolbar, icon: .refresh, help: model.isNew ? "Start over" : "Go back to the saved macro, without your changes") {
                     model.startOver()
                 }
                 .disabled(!model.isEdited)
@@ -526,7 +526,7 @@ private struct MacroFields: View {
             .fixedSize()
         }
         // The sign itself in line with the fields, not the patch around it.
-        ToolButton(icon: .addCircle, help: "Add an argument") { model.addArgument() }.padding(.leading, -5)
+        IconButton(place: .toolbar, icon: .addCircle, help: "Add an argument") { model.addArgument() }.padding(.leading, -5)
     }
 }
 
@@ -655,9 +655,9 @@ private struct MacroArgumentRow: View {
                 } else {
                     Toggle("Required", isOn: $argument.isRequired).fixedSize().frame(width: 88, alignment: .leading)
                 }
-                ToolButton(icon: .arrowUp, help: "Move up") { model.moveArgument(argument.id, by: -1) }.disabled(isFirst)
-                ToolButton(icon: .arrowDown, help: "Move down") { model.moveArgument(argument.id, by: 1) }.disabled(isLast)
-                ToolButton(icon: .subtract, help: "Remove") { model.draft.arguments.removeAll { $0.id == argument.id } }
+                IconButton(place: .toolbar, icon: .arrowUp, help: "Move up") { model.moveArgument(argument.id, by: -1) }.disabled(isFirst)
+                IconButton(place: .toolbar, icon: .arrowDown, help: "Move down") { model.moveArgument(argument.id, by: 1) }.disabled(isLast)
+                IconButton(place: .toolbar, icon: .subtract, help: "Remove") { model.draft.arguments.removeAll { $0.id == argument.id } }
             }
             .fixedSize()
             MacroArgumentNote(

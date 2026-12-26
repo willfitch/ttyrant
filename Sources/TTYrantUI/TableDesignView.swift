@@ -75,8 +75,8 @@ struct TableDesignView: View {
             }
             Text(model.whereItIs).opacity(0.55).lineLimit(1).truncationMode(.middle).layoutPriority(-1)
             Spacer(minLength: 8)
-            ToolButton(
-                icon: .refresh, help: model.isNew ? "Start over" : "Read the table again, without your changes"
+            IconButton(
+                place: .toolbar, icon: .refresh, help: model.isNew ? "Start over" : "Read the table again, without your changes"
             ) { model.reload() }
                 .disabled(model.phase == .loading || (model.isNew && !model.isEdited))
         }
@@ -90,25 +90,25 @@ struct TableDesignView: View {
     }
 
     @ViewBuilder private var columnTools: some View {
-        ToolButton(icon: .addCircle, help: "Add a column", color: .green) { model.addColumn() }
+        IconButton(place: .toolbar, icon: .addCircle, help: "Add a column", color: .green) { model.addColumn() }
             .disabled(model.phase != .ready || model.isHalfApplied)
-        ToolButton(
-            icon: model.keepsSelection ? .undo : .subtractCircle,
+        IconButton(
+            place: .toolbar, icon: model.keepsSelection ? .undo : .subtractCircle,
             help: model.keepsSelection ? "Keep the selected columns" : "Drop the selected columns",
             color: model.keepsSelection ? nil : .red
         ) { model.dropSelection() }
             .disabled(!model.canEditSelection)
-        ToolButton(icon: .key, help: "Put the selected columns in the primary key, or take them out", color: .orange) {
+        IconButton(place: .toolbar, icon: .key, help: "Put the selected columns in the primary key, or take them out", color: .orange) {
             model.keySelection()
         }
         .disabled(!model.canKeySelection)
     }
 
     @ViewBuilder private var indexTools: some View {
-        ToolButton(icon: .addCircle, help: "Add an index", color: .green) { model.addIndex() }
+        IconButton(place: .toolbar, icon: .addCircle, help: "Add an index", color: .green) { model.addIndex() }
             .disabled(model.phase != .ready || model.isHalfApplied)
-        ToolButton(
-            icon: model.keepsIndexes ? .undo : .subtractCircle,
+        IconButton(
+            place: .toolbar, icon: model.keepsIndexes ? .undo : .subtractCircle,
             help: model.keepsIndexes ? "Keep the selected indexes" : "Drop the selected indexes",
             color: model.keepsIndexes ? nil : .red
         ) { model.dropIndexes() }
@@ -116,10 +116,10 @@ struct TableDesignView: View {
     }
 
     @ViewBuilder private var foreignKeyTools: some View {
-        ToolButton(icon: .addCircle, help: "Add a foreign key", color: .green) { model.addForeignKey() }
+        IconButton(place: .toolbar, icon: .addCircle, help: "Add a foreign key", color: .green) { model.addForeignKey() }
             .disabled(model.phase != .ready || model.isHalfApplied)
-        ToolButton(
-            icon: model.keepsForeignKeys ? .undo : .subtractCircle,
+        IconButton(
+            place: .toolbar, icon: model.keepsForeignKeys ? .undo : .subtractCircle,
             help: model.keepsForeignKeys ? "Keep the selected foreign keys" : "Drop the selected foreign keys",
             color: model.keepsForeignKeys ? nil : .red
         ) { model.dropForeignKeys() }
@@ -127,10 +127,10 @@ struct TableDesignView: View {
     }
 
     @ViewBuilder private var constraintTools: some View {
-        ToolButton(icon: .addCircle, help: "Add a unique or check constraint", color: .green) { model.addConstraint() }
+        IconButton(place: .toolbar, icon: .addCircle, help: "Add a unique or check constraint", color: .green) { model.addConstraint() }
             .disabled(model.phase != .ready || model.isHalfApplied)
-        ToolButton(
-            icon: model.keepsConstraints ? .undo : .subtractCircle,
+        IconButton(
+            place: .toolbar, icon: model.keepsConstraints ? .undo : .subtractCircle,
             help: model.keepsConstraints ? "Keep the selected constraints" : "Drop the selected constraints",
             color: model.keepsConstraints ? nil : .red
         ) { model.dropConstraints() }
@@ -138,10 +138,10 @@ struct TableDesignView: View {
     }
 
     @ViewBuilder private var triggerTools: some View {
-        ToolButton(icon: .addCircle, help: "Add a trigger", color: .green) { model.addTrigger() }
+        IconButton(place: .toolbar, icon: .addCircle, help: "Add a trigger", color: .green) { model.addTrigger() }
             .disabled(model.phase != .ready || model.isHalfApplied)
-        ToolButton(
-            icon: model.keepsTriggers ? .undo : .subtractCircle,
+        IconButton(
+            place: .toolbar, icon: model.keepsTriggers ? .undo : .subtractCircle,
             help: model.keepsTriggers ? "Keep the selected triggers" : "Drop the selected triggers",
             color: model.keepsTriggers ? nil : .red
         ) { model.dropTriggers() }
@@ -521,31 +521,6 @@ struct SaveButton: View {
         // In color, for it to look disabled only when it is.
         .buttonStyle(.borderedProminent)
         .help(help)
-    }
-}
-
-/// An icon in the toolbar of a designer or an editor, with a patch behind it under the pointer.
-struct ToolButton: View {
-    let icon: Icon
-    let help: String
-    var color: Color?
-    let action: () -> Void
-    @State private var isHovered = false
-    @Environment(\.isEnabled) private var isEnabled
-
-    var body: some View {
-        Button(action: action) {
-            IconView(icon, size: 18)
-                .foregroundStyle(isEnabled ? color ?? .primary : .primary)
-                .opacity(isEnabled ? 1 : 0.3)
-                .frame(width: 28, height: 26)
-                .background(Color.primary.opacity(isHovered && isEnabled ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 5))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
-        .help(help)
-        .accessibilityLabel(help)
     }
 }
 

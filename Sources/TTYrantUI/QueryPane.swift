@@ -1956,63 +1956,6 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
     }
 }
 
-/// A button of the result toolbar: an icon in the theme's text, with a
-/// patch behind it under the pointer, as in a panel's header. What it does is
-/// in its tooltip. Drawn here, as AppKit's toolbar buttons tint their icon
-/// with the system accent.
-final class ToolbarButton: NSButton {
-    private let icon: Icon
-    private var text = NSColor.textColor
-    private var isHovered = false { didSet { needsDisplay = true } }
-    private static let side: CGFloat = 24
-
-    init(icon: Icon, help: String) {
-        self.icon = icon
-        super.init(frame: .zero)
-        title = ""
-        isBordered = false
-        imagePosition = .imageOnly
-        setButtonType(.momentaryChange)
-        toolTip = help
-        setAccessibilityLabel(help)
-        render()
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-    func style(text: NSColor) {
-        self.text = text
-        render()
-    }
-
-    override var isEnabled: Bool { didSet { render() } }
-
-    private func render() {
-        image = icon.image(size: 16, color: text.withAlphaComponent(isEnabled ? 0.8 : 0.35))
-        needsDisplay = true
-    }
-
-    override var intrinsicContentSize: NSSize { NSSize(width: Self.side, height: Self.side) }
-    override var fittingSize: NSSize { intrinsicContentSize }
-
-    override func draw(_ dirtyRect: NSRect) {
-        if isEnabled, isHighlighted || isHovered {
-            text.withAlphaComponent(isHighlighted ? 0.2 : 0.1).setFill()
-            NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5).fill()
-        }
-        super.draw(dirtyRect)
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        trackHover()
-    }
-
-    override func mouseEntered(with event: NSEvent) { isHovered = true }
-    override func mouseExited(with event: NSEvent) { isHovered = false }
-}
-
 /// A row padded inside its own edges, on a solid color or none: the
 /// strip of buttons above the result grid, and the pane's other rows.
 final class ToolbarStrip: NSView {

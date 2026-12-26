@@ -22,7 +22,7 @@ struct GitHubNote: View {
                     .foregroundStyle(Color.part(.secondaryText))
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                PanelHeaderButton(icon: .dismiss, help: "Dismiss", action: dismiss)
+                IconButton(icon: .dismiss, help: "Dismiss", action: dismiss)
             }
             if let signIn {
                 Button("Sign In with GitHub…", action: signIn)
@@ -69,7 +69,7 @@ struct AccessNote: View {
                     .foregroundStyle(Color.part(.secondaryText))
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                PanelHeaderButton(icon: .dismiss, help: "Dismiss", action: dismiss)
+                IconButton(icon: .dismiss, help: "Dismiss", action: dismiss)
             }
             if let page, page.scheme == "https" {
                 Button(button) { NSWorkspace.shared.open(page) }
@@ -93,7 +93,7 @@ struct SignInTroubleNote: View {
                     .foregroundStyle(Color.part(.secondaryText))
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                if let dismiss { PanelHeaderButton(icon: .dismiss, help: "Dismiss", action: dismiss) }
+                if let dismiss { IconButton(icon: .dismiss, help: "Dismiss", action: dismiss) }
             }
             HStack(spacing: 8) {
                 Button("Try Again", action: trouble.tryAgain).help("Read the sign-in from the Keychain again")

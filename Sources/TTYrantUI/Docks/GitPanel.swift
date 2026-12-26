@@ -203,9 +203,9 @@ struct GitPanelView: View {
                 if model.isFetching {
                     ProgressView().controlSize(.mini).frame(width: 24, height: 24).help("Fetching…")
                 } else {
-                    PanelHeaderButton(icon: .refresh, help: "Fetch and Refresh", action: model.onRefresh)
+                    IconButton(icon: .refresh, help: "Fetch and Refresh", action: model.onRefresh)
                 }
-                PanelHeaderButton(icon: .subtract, help: "Hide", action: model.onHide)
+                IconButton(icon: .subtract, help: "Hide", action: model.onHide)
             }
             .padding(.leading, 14)
             .padding(.trailing, 8)
@@ -272,7 +272,7 @@ struct GitPanelView: View {
     private func section(_ title: String, _ files: [GitFile], staged: Bool, root: String) -> some View {
         if !files.isEmpty {
             heading(title, files.count) {
-                PanelHeaderButton(
+                IconButton(
                     icon: staged ? .subtract : .add, help: staged ? "Unstage All" : "Stage All",
                     action: { staged ? model.onUnstage(files) : model.onStage(files) })
             }
@@ -493,31 +493,6 @@ private struct GitCommitBox: View {
             .help(model.isAmending ? "Amend the last commit (Command-Return)" : "Commit what is staged (Command-Return)")
         }
         .padding(8)
-    }
-}
-
-/// A button in a panel's header.
-struct PanelHeaderButton: View {
-    let icon: Icon
-    let help: String
-    /// How far the icon is turned.
-    var angle = Angle.zero
-    /// Whether what it switches is on: drawn in the accent color then.
-    var isOn = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            IconView(icon)
-                .rotationEffect(angle)
-                .frame(width: 24, height: 24)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(isOn ? Color.part(.accent) : Color.part(.text))
-        .help(help)
-        .accessibilityLabel(help)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 

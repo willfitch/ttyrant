@@ -420,8 +420,8 @@ struct ConnectionsPanelView: View {
                     .font(Font(model.font as CTFont).weight(.semibold))
                     .foregroundStyle(Color.part(.text))
                 Spacer()
-                PanelHeaderButton(icon: .add, help: "New Connection", action: model.onNew)
-                PanelHeaderButton(icon: .subtract, help: "Hide", action: model.onHide)
+                IconButton(icon: .add, help: "New Connection", action: model.onNew)
+                IconButton(icon: .subtract, help: "Hide", action: model.onHide)
             }
             .padding(.leading, 14)
             .padding(.trailing, 8)
