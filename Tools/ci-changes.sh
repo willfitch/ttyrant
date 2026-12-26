@@ -17,7 +17,7 @@ while IFS= read -r path; do
     count=$((count + 1))
     case $path in
         # What CI itself runs, and what most often breaks the app's build and not the package's.
-        .github/workflows/ci.yml | Tools/ci-changes.sh | Package.swift | Package.resolved | TTYrant.xcodeproj/* | Vendor/* | Plugins/* | Tools/check-plugins.sh)
+        .github/workflows/ci.yml | Tools/ci-changes.sh | Package.swift | Package.resolved | TTYrant.xcodeproj/* | Vendor/* | Plugins/* | Tools/check-plugins.sh | Tools/write-plugin-manifest.sh)
             code=true
             app=true
             ;;

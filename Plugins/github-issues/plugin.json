@@ -1,8 +1,8 @@
 {
   "id": "github-issues",
-  "name": "GitHub Issues",
-  "version": "1.0.0",
-  "description": "Finds the GitHub issues your agents work on.",
+  "name": "GitHub Integration",
+  "version": "0.0.0",
+  "description": "Integrates GitHub with TTYrant. It brings the work you track there together with your agents and terminals, so that you can follow it and act on it without leaving the app.",
   "maker": "TTYrant",
   "logo": "logo.png",
   "mark": "mark.svg",

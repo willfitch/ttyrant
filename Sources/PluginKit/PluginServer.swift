@@ -45,7 +45,7 @@ public final class PluginServer: @unchecked Sendable {
     }
 
     private let id: String
-    private let version: String
+    private let version: String?
     private let handlers: [String: Handler]
     private let lock = NSLock()
     private let output = NSLock()
@@ -54,7 +54,8 @@ public final class PluginServer: @unchecked Sendable {
     private var values: JSON = [:]
     private var signIns: JSON = [:]
 
-    public init(id: String, version: String, handlers: [String: Handler]) {
+    /// Without a version it answers with the app's, as the plugins that come with the app do.
+    public init(id: String, version: String? = nil, handlers: [String: Handler]) {
         self.id = id
         self.version = version
         self.handlers = handlers
@@ -89,7 +90,8 @@ public final class PluginServer: @unchecked Sendable {
                 values = params["settings"] ?? [:]
                 signIns = params["accounts"] ?? [:]
             }
-            let introduction = PluginIntroduction(api: PluginAPI.version, id: id, version: version)
+            let introduction = PluginIntroduction(
+                api: PluginAPI.version, id: id, version: version ?? params["app"]?.text ?? "0.0.0")
             if let result = try? JSON(encoding: introduction) { write(.answer(call, result)) }
             return
         }

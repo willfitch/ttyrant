@@ -10,8 +10,6 @@
 		AA0000000000000000000010 /* TTYrantUI in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000011 /* TTYrantUI */; };
 		AA00000000000000000000A0 /* github-issues in Copy the GitHub Issues Plugin */ = {isa = PBXBuildFile; productRef = AA00000000000000000000A1 /* github-issues */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		AA00000000000000000000B0 /* jira in Copy the Jira Plugin */ = {isa = PBXBuildFile; productRef = AA00000000000000000000B1 /* jira */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
-		AA00000000000000000000A2 /* plugin.json in Copy the GitHub Issues Plugin */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000A3 /* plugin.json */; };
-		AA00000000000000000000B2 /* plugin.json in Copy the Jira Plugin */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000B3 /* plugin.json */; };
 		AA00000000000000000000A5 /* logo.png in Copy the GitHub Issues Plugin */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000A6 /* logo.png */; };
 		AA00000000000000000000A7 /* mark.svg in Copy the GitHub Issues Plugin */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000A8 /* mark.svg */; };
 		AA00000000000000000000B5 /* logo.png in Copy the Jira Plugin */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000B6 /* logo.png */; };
@@ -26,7 +24,6 @@
 			dstSubfolderSpec = 7;
 			files = (
 				AA00000000000000000000A0 /* github-issues in Copy the GitHub Issues Plugin */,
-				AA00000000000000000000A2 /* plugin.json in Copy the GitHub Issues Plugin */,
 				AA00000000000000000000A5 /* logo.png in Copy the GitHub Issues Plugin */,
 				AA00000000000000000000A7 /* mark.svg in Copy the GitHub Issues Plugin */,
 			);
@@ -40,7 +37,6 @@
 			dstSubfolderSpec = 7;
 			files = (
 				AA00000000000000000000B0 /* jira in Copy the Jira Plugin */,
-				AA00000000000000000000B2 /* plugin.json in Copy the Jira Plugin */,
 				AA00000000000000000000B5 /* logo.png in Copy the Jira Plugin */,
 				AA00000000000000000000B7 /* mark.svg in Copy the Jira Plugin */,
 			);
@@ -112,7 +108,9 @@
 				AA0000000000000000000040 /* Frameworks */,
 				AA0000000000000000000062 /* Resources */,
 				AA00000000000000000000A4 /* Copy the GitHub Issues Plugin */,
+				AA00000000000000000000A2 /* Write the GitHub Issues Plugin's Manifest */,
 				AA00000000000000000000B4 /* Copy the Jira Plugin */,
+				AA00000000000000000000B2 /* Write the Jira Plugin's Manifest */,
 			);
 			buildRules = (
 			);
@@ -177,6 +175,43 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		AA00000000000000000000A2 /* Write the GitHub Issues Plugin's Manifest */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Plugins/github-issues/plugin.json",
+				"$(SRCROOT)/Tools/write-plugin-manifest.sh",
+			);
+			name = "Write the GitHub Issues Plugin's Manifest";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Plugins/github-issues/plugin.json",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "exec /bin/sh \"$SCRIPT_INPUT_FILE_1\" \"$SCRIPT_INPUT_FILE_0\" \"$SCRIPT_OUTPUT_FILE_0\" \"$MARKETING_VERSION\"\n";
+		};
+		AA00000000000000000000B2 /* Write the Jira Plugin's Manifest */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Plugins/jira/plugin.json",
+				"$(SRCROOT)/Tools/write-plugin-manifest.sh",
+			);
+			name = "Write the Jira Plugin's Manifest";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Plugins/jira/plugin.json",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "exec /bin/sh \"$SCRIPT_INPUT_FILE_1\" \"$SCRIPT_INPUT_FILE_0\" \"$SCRIPT_OUTPUT_FILE_0\" \"$MARKETING_VERSION\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		AA0000000000000000000061 /* Sources */ = {
