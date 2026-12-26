@@ -317,8 +317,9 @@ struct TicketFinderTests {
         let store = AgentStore()
         try start(store)
         let agent = try #require(store.roster["p"])
-        #expect(!TicketsBlock.isShown(for: agent, finder: store.tickets))
+        let work = SessionWork(agent: agent, pulls: AgentPulls())
+        #expect(!TicketsBlock.isShown(for: agent, work: work, finder: store.tickets))
         store.tickets.plugins = { [Platform().plugin] }
-        #expect(TicketsBlock.isShown(for: agent, finder: store.tickets))
+        #expect(TicketsBlock.isShown(for: agent, work: work, finder: store.tickets))
     }
 }

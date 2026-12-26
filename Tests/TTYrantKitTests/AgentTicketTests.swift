@@ -30,6 +30,20 @@ struct AgentTicketTests {
         #expect(held.linked.map(\.reason) == [.branch])
     }
 
+    /// Seen to finish, it says when, and says nothing of it once saved.
+    @Test func aTicketKnowsWhenItWasSeenToFinish() throws {
+        var held = ticket(1, .branch), done = held
+        done.progress = .done
+        #expect(done.finished == nil)
+        held.update(from: done)
+        let finished = try #require(held.finished)
+        held.update(from: done)
+        #expect(held.finished == finished)
+        #expect(try JSONDecoder().decode(AgentTicket.self, from: JSONEncoder().encode(held)).finished == nil)
+        held.update(from: ticket(1, .branch))
+        #expect(held.finished == nil)
+    }
+
     @Test func aListShowsTheKeyWithoutItsRepository() {
         var ticket = ticket(1, .branch)
         #expect(ticket.shortKey == "KEY-1")
@@ -119,14 +133,14 @@ struct AgentTicketTests {
         #expect(agent.earlierTickets.map(\.key) == ["KEY-1"])
         #expect(agent.sessionTickets["other"] == nil)
 
-        roster.hideEarlierTickets(paneID: "p")
+        roster.clearDone(pullRequests: [], tickets: [ticket(1, .branch).id], paneID: "p")
         agent = try #require(roster["p"])
-        #expect(agent.earlierTickets.isEmpty && agent.canUndoClearingTickets)
+        #expect(agent.earlierTickets.isEmpty && agent.clearedDone.tickets == [ticket(1, .branch).id])
         // Clear only hides: search still finds it.
         #expect(SessionRecord(agent).matchNames(SearchQuery("KEY-1")) != nil)
-        roster.undoClearingTickets(paneID: "p")
+        roster.undoClearingDone(paneID: "p")
         #expect(roster["p"]?.earlierTickets.map(\.key) == ["KEY-1"])
-        #expect(roster["p"]?.canUndoClearingTickets == false)
+        #expect(roster["p"]?.clearedDone.tickets == [])
 
         roster.remove(ticket: ticket(1, .branch).id, earlier: true, paneID: "p")
         agent = try #require(roster["p"])

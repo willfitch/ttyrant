@@ -147,7 +147,7 @@ import Testing
             roster.apply(try event(#"{"hook_event_name":"UserPromptSubmit","session_id":"\#(session)","prompt":"go"}"#))
             roster.note(pullRequests: [url + pull], paneID: "p")
         }
-        roster.hideEarlierPullRequests(titles: [url + "1": "First"], paneID: "p")
+        roster.clearDone(pullRequests: [url + "1"], tickets: [], titles: [url + "1": "First"], paneID: "p")
         var agent = try #require(roster["p"])
         #expect(agent.earlierPullRequests == [])
         #expect(agent.pullRequests == [url + "2"])
@@ -164,7 +164,7 @@ import Testing
         #expect(agent.pullRequests == [url + "1"])
         roster.apply(try start("clear", session: "s4"))
         #expect(roster["p"]?.earlierPullRequests == [url + "1", url + "2"])
-        roster.hideEarlierPullRequests(titles: [:], paneID: "p")
+        roster.clearDone(pullRequests: [url + "1", url + "2"], tickets: [], paneID: "p")
         #expect(roster["p"]?.earlierPullRequests == [])
         // Not the session's own start: the rest stay hidden.
         roster.apply(try start("resume", session: "s2"))
@@ -180,28 +180,40 @@ import Testing
             roster.apply(try event(#"{"hook_event_name":"UserPromptSubmit","session_id":"\#(session)","prompt":"go"}"#))
             roster.note(pullRequests: [url + pull], paneID: "p")
         }
-        #expect(roster["p"]?.canUndoClearingPullRequests == false)
-        roster.hideEarlierPullRequests(titles: [:], paneID: "p")
-        #expect(roster["p"]?.canUndoClearingPullRequests == true)
-        #expect(roster["p"]?.pullRequestsToBringBack == [url + "1"])
-        // With none on the list there is nothing to clear, or to forget.
-        roster.hideEarlierPullRequests(titles: [:], paneID: "p")
+        #expect(roster["p"]?.clearedDone.pullRequests == [])
+        roster.clearDone(pullRequests: [url + "1"], tickets: [], paneID: "p")
+        #expect(roster["p"]?.clearedDone.pullRequests == [url + "1"])
+        // With nothing to clear there is nothing to forget.
+        roster.clearDone(pullRequests: [], tickets: [], paneID: "p")
         // Its repository moves meanwhile.
         roster.follow(movedPullRequests: [url + "1": url + "10"])
-        roster.undoClearingPullRequests(paneID: "p")
+        roster.undoClearingDone(paneID: "p")
         #expect(roster["p"]?.earlierPullRequests == [url + "10"])
-        #expect(roster["p"]?.canUndoClearingPullRequests == false)
+        #expect(roster["p"]?.clearedDone.pullRequests == [])
 
-        // Another `/clear` leaves one behind: Undo is about that one then.
-        roster.hideEarlierPullRequests(titles: [:], paneID: "p")
+        // The current session's own are cleared too, and stay so after a `/clear`.
+        roster.clearDone(pullRequests: [url + "2"], tickets: [], paneID: "p")
+        var agent = try #require(roster["p"])
+        #expect(agent.hides(pullRequest: url + "2") && !agent.hides(pullRequest: url + "10"))
+        #expect(agent.listedPullRequests == [url + "2"])
         roster.apply(try start("clear", session: "s3"))
-        #expect(roster["p"]?.earlierPullRequests == [url + "2"])
-        #expect(roster["p"]?.canUndoClearingPullRequests == false)
-        roster.hideEarlierPullRequests(titles: [:], paneID: "p")
-        #expect(roster["p"]?.pullRequestsToBringBack == [url + "2"])
+        #expect(roster["p"]?.earlierPullRequests == [url + "10"])
         // The session is resumed and has its own again: none is left to bring back.
         roster.apply(try start("resume", session: "s2"))
-        #expect(roster["p"]?.canUndoClearingPullRequests == false)
+        agent = try #require(roster["p"])
+        #expect(agent.clearedDone.pullRequests == [] && !agent.hides(pullRequest: url + "2"))
+    }
+
+    @Test func theyAreOfferedBackUntilTheNextPrompt() throws {
+        let url = "https://github.com/o/r/pull/1"
+        var roster = AgentRoster()
+        roster.apply(try start("startup", session: "s1"))
+        roster.note(pullRequests: [url], paneID: "p")
+        roster.clearDone(pullRequests: [url], tickets: [], paneID: "p")
+        #expect(roster["p"]?.clearedDone.pullRequests == [url])
+        roster.apply(try event(#"{"hook_event_name":"UserPromptSubmit","session_id":"s1","prompt":"next"}"#))
+        let agent = try #require(roster["p"])
+        #expect(agent.clearedDone.pullRequests == [] && agent.hides(pullRequest: url))
     }
 
     /// A removed one is gone from the list, its turn and search, and stays

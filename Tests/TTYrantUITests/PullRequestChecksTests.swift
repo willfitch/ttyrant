@@ -59,7 +59,7 @@ import Testing
 
     private func standing(
         _ pulls: [PullRequest], _ answers: [PullRequestMonitor.Answer], limited: Date? = nil, checking: Bool = false,
-        trouble: PullRequestTrouble = .init(), at now: TimeInterval = 100
+        at now: TimeInterval = 100
     ) -> PullRequestStanding {
         let checks = PullRequestChecks()
         checks.take(Dictionary(uniqueKeysWithValues: zip(pulls.map { .url($0.url) }, answers)))
@@ -67,7 +67,7 @@ import Testing
         if let limited { checks.limit(until: limited) }
         let listed = AgentPulls(
             session: pulls.map(\.url), earlier: [], branch: nil, known: Dictionary(uniqueKeysWithValues: pulls.map { ($0.url, $0) }))
-        return PullRequestStanding(of: listed, pane: "p", in: checks, trouble: trouble, at: then + now)
+        return PullRequestStanding(of: listed, pane: "p", in: checks, at: then + now)
     }
 
     @Test func theHeadingGoesByTheOldestOpenOneThatDidNotFail() {
@@ -83,15 +83,10 @@ import Testing
     }
 
     @Test func aFailureIsSaidOnce() {
-        let open = pull(1), merged = pull(2, .merged)
+        let open = pull(1)
         let failed = answer(open, .unreachable, asked: 90, checked: 10)
         // Its line says so.
         #expect(standing([open], [failed]) == .silent)
-        // Its line is folded away.
-        #expect(standing([merged], [answer(merged, .unreachable, asked: 90, checked: 10)]) == .failed)
-        // A note says so.
-        #expect(
-            standing([merged], [answer(merged, .signedOut, asked: 90, checked: 10)], trouble: .init(isSignedOut: true)) == .silent)
 
         let refusal = GitHubRefusal(.approval, organization: "o")
         #expect(PullRequestTrouble().leavesUnsaid(.unreachable))
@@ -122,7 +117,7 @@ import Testing
             let checks = PullRequestChecks()
             change(checks)
             return height(DetailBlock("Pull Requests", accessory: {
-                PullRequestChecksHeading(pulls: pulls, pane: "p", checks: checks, trouble: .init(), check: {})
+                PullRequestChecksHeading(pulls: pulls, pane: "p", checks: checks, check: {})
             }) { Text("PR 7") })
         }
         let usual = heading(listed) { $0.take([.url(url): answer(open, asked: 1, checked: 1)]) }

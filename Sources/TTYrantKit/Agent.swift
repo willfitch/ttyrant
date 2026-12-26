@@ -709,43 +709,65 @@ public struct Agent: Equatable, Identifiable, Sendable {
         return cleared
     }
 
-    /// The pull requests the user cleared last from those before a `/clear`,
-    /// by session, to bring back. Not saved.
+    /// The pull requests the user cleared last, by session, to bring back. Not saved.
     var clearedPullRequests: [String: Set<String>] = [:]
-    /// Whether to offer them back: until another `/clear` leaves some behind.
-    public var canUndoClearingPullRequests: Bool {
-        guard !clearedPullRequests.isEmpty, earlierPullRequests.isEmpty else { return false }
-        return !pullRequestsToBringBack.isEmpty
-    }
-    /// What bringing them back would list.
-    public var pullRequestsToBringBack: [String] {
-        guard !clearedPullRequests.isEmpty else { return [] }
-        var undone = self
-        undone.undoClearingPullRequests()
-        return undone.earlierPullRequests
+    /// When the user last asked something. What is done since is still news.
+    /// Not saved.
+    public internal(set) var prompted: Date?
+
+    /// Whether the user has cleared a pull request from a list. Only the
+    /// lists leave it out: its session keeps it, and is found by it.
+    public func hides(pullRequest url: String) -> Bool {
+        sessionDetails.values.contains { $0.hiddenPullRequests.contains(url) }
     }
 
-    mutating func undoClearingPullRequests() {
-        for (session, urls) in clearedPullRequests { sessionDetails[session]?.hiddenPullRequests.subtract(urls) }
-        clearedPullRequests = [:]
+    /// What was cleared last and can be brought back: nothing once the user
+    /// has asked for something new.
+    public var clearedDone: (pullRequests: Set<String>, tickets: Set<AgentTicket.ID>) {
+        var pulls: Set<String> = []
+        for (session, urls) in clearedPullRequests {
+            // Resuming the session brought its own back, and one may have been removed.
+            pulls.formUnion(urls.intersection(sessionDetails[session]?.hiddenPullRequests ?? []).intersection(listedPullRequests(of: session)))
+        }
+        var tickets: Set<AgentTicket.ID> = []
+        for (session, ids) in clearedTickets {
+            guard let held = sessionTickets[session] else { continue }
+            tickets.formUnion(ids.intersection(held.hidden).intersection(held.linked.map(\.id)))
+        }
+        return (pulls, tickets)
     }
 
-    /// Takes the pull requests of the sessions before a `/clear` off the
-    /// list, and keeps which they were. Their titles are kept, as GitHub may
+    /// Takes what is done off the lists, in this session and those before a
+    /// `/clear`, and keeps which they were. The titles are kept, as GitHub may
     /// no longer be asked for them.
-    mutating func hideEarlierPullRequests(titles: [String: String]) {
-        guard !earlierPullRequests.isEmpty else { return }
+    mutating func clearDone(pullRequests: Set<String>, tickets: Set<AgentTicket.ID>, titles: [String: String]) {
+        guard !pullRequests.isEmpty || !tickets.isEmpty else { return }
         clearedPullRequests = [:]
-        for (session, urls) in sessionPullRequests where session != sessionID ?? "" {
+        clearedTickets = [:]
+        for (session, urls) in sessionPullRequests {
             var details = sessionDetails[session] ?? SessionDetails()
-            let shown = Set(urls).subtracting(details.hiddenPullRequests)
-            if !shown.isEmpty { clearedPullRequests[session] = shown }
-            details.hiddenPullRequests.formUnion(urls)
-            for url in urls {
+            let shown = pullRequests.intersection(urls).subtracting(details.hiddenPullRequests)
+            guard !shown.isEmpty else { continue }
+            clearedPullRequests[session] = shown
+            details.hiddenPullRequests.formUnion(shown)
+            for url in shown {
                 if let title = titles[url], !title.isEmpty { details.pullRequestTitles[url] = title }
             }
             sessionDetails[session] = details
         }
+        for (session, held) in sessionTickets {
+            let shown = tickets.intersection(held.linked.map(\.id)).subtracting(held.hidden)
+            guard !shown.isEmpty else { continue }
+            clearedTickets[session] = shown
+            sessionTickets[session]?.hidden.formUnion(shown)
+        }
+    }
+
+    mutating func undoClearingDone() {
+        for (session, urls) in clearedPullRequests { sessionDetails[session]?.hiddenPullRequests.subtract(urls) }
+        for (session, ids) in clearedTickets { sessionTickets[session]?.hidden.subtract(ids) }
+        clearedPullRequests = [:]
+        clearedTickets = [:]
     }
 
     /// Takes a pull request off the current session, or off those before a
@@ -1097,17 +1119,19 @@ public struct AgentRoster: Equatable, Sendable {
         agents[agent].note(pullRequests: urls, opened: false)
     }
 
-    /// The user has cleared the pull requests from before a `/clear`; titles
+    /// The user has cleared pull requests and tickets that are done; titles
     /// are those known now, by URL.
-    public mutating func hideEarlierPullRequests(titles: [String: String], paneID: String) {
+    public mutating func clearDone(
+        pullRequests: Set<String>, tickets: Set<AgentTicket.ID>, titles: [String: String] = [:], paneID: String
+    ) {
         guard let agent = agents.firstIndex(where: { $0.paneID == paneID }) else { return }
-        agents[agent].hideEarlierPullRequests(titles: titles)
+        agents[agent].clearDone(pullRequests: pullRequests, tickets: tickets, titles: titles)
     }
 
     /// The user takes that back.
-    public mutating func undoClearingPullRequests(paneID: String) {
+    public mutating func undoClearingDone(paneID: String) {
         guard let agent = agents.firstIndex(where: { $0.paneID == paneID }) else { return }
-        agents[agent].undoClearingPullRequests()
+        agents[agent].undoClearingDone()
     }
 
     /// The user says a pull request is not the session's, or not that of the
@@ -1447,6 +1471,10 @@ public struct AgentRoster: Equatable, Sendable {
                 // We woke it: the user asked nothing.
                 agent.begin(turn: news.joined(separator: "\n"), promptID: event.promptID, at: date)
             } else if notifications.isEmpty {
+                // The user has moved on: Undo is for right after.
+                agent.prompted = date
+                agent.clearedPullRequests = [:]
+                agent.clearedTickets = [:]
                 agent.prompt = event.prompt ?? agent.prompt
                 agent.begin(turn: event.prompt ?? "", promptID: event.promptID, at: date)
             } else {

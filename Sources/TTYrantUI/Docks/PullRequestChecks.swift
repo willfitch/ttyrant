@@ -79,15 +79,12 @@ enum PullRequestStanding: Equatable {
     /// With when they were last checked.
     case limited(until: Date, checked: Date?)
     case checked(Date)
-    /// The last check of those folded away failed, where no line of theirs says so.
-    case failed
     /// Nothing that is not said elsewhere.
     case silent
 
     @MainActor
-    init(of pulls: AgentPulls, pane: String, in checks: PullRequestChecks, trouble: PullRequestTrouble, at now: Date) {
-        let listed = pulls.session + pulls.earlier
-        let all = listed + (pulls.branch.map { [$0] } ?? [])
+    init(of pulls: AgentPulls, pane: String, in checks: PullRequestChecks, at now: Date) {
+        let all = pulls.session + pulls.earlier + (pulls.branch.map { [$0] } ?? [])
         // One that has ended is not looked at again by itself: how long ago it
         // was counts only where there is nothing else.
         let open = all.filter { $0.state == .open }
@@ -100,9 +97,6 @@ enum PullRequestStanding: Equatable {
             self = .checking
         } else if let oldest {
             self = .checked(oldest)
-        } else if pulls.branch == nil, PullRequestFold(listed, at: now).rows.isEmpty,
-            counted.contains(where: { $0.error.map(trouble.leavesUnsaid) == true }) {
-            self = .failed
         } else {
             self = .silent
         }
@@ -112,7 +106,6 @@ enum PullRequestStanding: Equatable {
         switch self {
         case .checking: "Checking…"
         case .limited(let until, _): "Rate limited until \(until.formatted(date: .omitted, time: .shortened))"
-        case .failed: "Last check failed"
         case .checked, .silent: nil
         }
     }
@@ -130,7 +123,7 @@ enum PullRequestStanding: Equatable {
     var canCheck: Bool {
         switch self {
         case .checking, .limited: false
-        case .checked, .failed, .silent: true
+        case .checked, .silent: true
         }
     }
 }
@@ -141,7 +134,6 @@ struct PullRequestChecksHeading: View {
     let pulls: AgentPulls
     let pane: String
     let checks: PullRequestChecks
-    let trouble: PullRequestTrouble
     let check: () -> Void
 
     var body: some View {
@@ -150,7 +142,7 @@ struct PullRequestChecksHeading: View {
                 // Its time passes, and a rate limit ends, with nothing else to draw it again.
                 TimelineView(.periodic(from: .now, by: 1)) { timeline in
                     let now = timeline.date
-                    line(.init(of: pulls, pane: pane, in: checks, trouble: trouble, at: now), at: now)
+                    line(.init(of: pulls, pane: pane, in: checks, at: now), at: now)
                 }
             }
         }
@@ -169,7 +161,7 @@ struct PullRequestChecksHeading: View {
             .font(.system(size: 10))
             .monospacedDigit()
             .lineLimit(1)
-            .foregroundStyle(standing == .failed ? Color.part(.warning) : Color.part(.faintText))
+            .foregroundStyle(Color.part(.faintText))
             .help(standing.help)
             Button(action: check) {
                 IconView(.refresh, size: 14)
