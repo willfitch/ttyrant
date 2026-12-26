@@ -31,7 +31,8 @@ upstream has no public API for.
 - The buffer's text can be read from any thread without touching the
   selection, a match in it selected later, and the scrollback resized with
   the view kept right: `TerminalView.ttyrantRowReader()`,
-  `ttyrantReveal(line:row:offset:length:)` and `ttyrantSetScrollback(_:)`, in
+  `ttyrantReveal(line:row:offset:length:)`, `ttyrantSetScrollback(_:)` and
+  `ttyrantScrollbackCount`, in
   `Mac/TTYrantSearch.swift`, with small openings in
   `Apple/TerminalRenderOwner.swift` and `SearchEngine.swift`. Upstream's
   `SearchEngine.findAll` is internal and holds the lock for the whole buffer.

@@ -37,7 +37,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var settings = SettingsWindowController(
         keybindings: store, appearance: appearanceStore, accounts: accounts, agents: agents, plugins: plugins,
         openFile: { [weak self] url in self?.openInTextEditor(url) },
-        newShortcut: { [weak self] in self?.newShortcut() })
+        newShortcut: { [weak self] in self?.newShortcut() },
+        scrollbackOver: { [weak self] limit in
+            self?.controllers.reduce(0) { $0 + $1.scrollbackLines(over: limit) } ?? 0
+        })
     private let searchPanel = SearchPanel()
     private lazy var links = AppLinks(AppLinks.Actions(
         showSession: { [weak self] in self?.show(session: $0) },

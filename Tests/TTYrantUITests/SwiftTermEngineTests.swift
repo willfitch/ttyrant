@@ -673,6 +673,21 @@ import TerminalEngine
         #expect(engine.lineReader()().count < 200)
     }
 
+    /// The count that the question about dropping lines gives is what goes.
+    @Test func theScrollbackCountIsWhatALimitDrops() throws {
+        let engine = engine(scrollback: nil)
+        feed(engine, (0..<2_000).map { "line \($0)" })
+        // The lines behind a full-screen program count too.
+        engine.feed(ArraySlice("\u{1b}[?1049h".utf8))
+        let before = engine.scrollbackCount
+        #expect(before > 1_900)
+        engine.setScrollback(500)
+        #expect(engine.scrollbackCount == 500)
+        engine.clear()
+        engine.feed(ArraySlice("\u{1b}[?1049l\u{1b}[3J".utf8))
+        #expect(engine.scrollbackCount == 0)
+    }
+
     /// Clearing gives the slots back too, and a reset does not bring a limit.
     @Test(arguments: ["\u{1b}[3J\u{1b}[H\u{1b}[2J", "\u{1b}c"])
     func anUnlimitedScrollbackStaysSoAfterItIsCleared(by sequence: String) throws {

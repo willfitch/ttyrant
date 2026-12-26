@@ -52,6 +52,8 @@ public protocol TerminalEngine: AnyObject, Sendable {
     /// How many lines are kept above the screen, nil for all of them. Fewer
     /// than there are drops the oldest.
     func setScrollback(_ lines: Int?)
+    /// How many lines there are above the screen now.
+    var scrollbackCount: Int { get }
     /// Reads the text of the screen and the scrollback, the newest line
     /// first, without touching the selection. For any thread: it holds
     /// output and typing up only for a moment at a time, and it does not
