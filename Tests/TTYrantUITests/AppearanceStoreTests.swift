@@ -127,7 +127,7 @@ import TTYrantKit
         let chrome = ChromeColors()
         var appearance = Appearance()
         chrome.follow(appearance)
-        let (bar, border, panel) = (chrome.bar, chrome.border, appearance.panelColor)
+        let (bar, border, panel) = (chrome.color(.tabBar), chrome.border, appearance.panelColor)
 
         func change(_ path: WritableKeyPath<Theme.Colors, String>, to hex: String) {
             var theme = Theme.standard
@@ -137,15 +137,15 @@ import TTYrantKit
         }
         change(\.background, to: "#212734")
         #expect(appearance.backgroundColor == NSColor(hex: "#212734"))
-        #expect(appearance.panelColor == panel && chrome.bar == bar && chrome.border == border)
+        #expect(appearance.panelColor == panel && chrome.color(.tabBar) == bar && chrome.border == border)
 
         change(\.appBorder, to: "#f0f0f0")
         #expect(chrome.border == NSColor(hex: "#f0f0f0"))
-        #expect(chrome.borderIsLight && !chrome.isLight)
-        #expect(appearance.panelColor == panel && chrome.bar == bar)
+        #expect(chrome.color(.text, on: .border).rgb?.isLight == false && !chrome.isLight)
+        #expect(appearance.panelColor == panel && chrome.color(.tabBar) == bar)
 
         change(\.panelBackground, to: "#402020")
         #expect(appearance.panelColor == NSColor(hex: "#402020"))
-        #expect(chrome.bar != bar && chrome.border == border)
+        #expect(chrome.color(.tabBar) != bar && chrome.border == border)
     }
 }

@@ -50,7 +50,7 @@ final class FoundMark: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let accent = NSColor.controlAccentColor
+        let accent = NSColor.part(.accent)
         let line = NSBezierPath(roundedRect: bounds.insetBy(dx: 2.5, dy: 2.5), xRadius: 6, yRadius: 6)
         line.lineWidth = 3
         accent.setStroke()
@@ -60,10 +60,10 @@ final class FoundMark: NSView {
         style.lineBreakMode = .byTruncatingTail
         let text = NSMutableAttributedString(
             string: title,
-            attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: NSColor.ink(0.95)])
+            attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: NSColor.part(.text)])
         if !detail.isEmpty {
             text.append(NSAttributedString(
-                string: "\n" + detail, attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.ink(0.7)]))
+                string: "\n" + detail, attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.part(.text)]))
         }
         text.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: text.length))
         let size = text.size()
@@ -72,7 +72,7 @@ final class FoundMark: NSView {
         guard width > 60, bounds.height > height + 24 else { return }
         let box = NSRect(x: ((bounds.width - width) / 2).rounded(), y: bounds.maxY - height - 12, width: width, height: height)
         let shape = NSBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
-        ChromeColors.shared.bar.setFill()
+        NSColor.part(.tabBar).setFill()
         shape.fill()
         accent.setStroke()
         shape.stroke()

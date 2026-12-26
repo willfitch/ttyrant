@@ -1169,7 +1169,7 @@ struct ReviewView: View {
                                         if let files = part.files, !files.isEmpty {
                                             if names {
                                                 Label(PathDisplay.abbreviated(part.root, home: NSHomeDirectory()), icon: .branch)
-                                                    .foregroundStyle(Color.ink(0.6))
+                                                    .foregroundStyle(Color.part(.secondaryText, on: .center))
                                                     .padding(.top, 6)
                                                     .padding(.bottom, Self.gap)
                                             }
@@ -1180,7 +1180,7 @@ struct ReviewView: View {
                                     }
                                     if turn.parts.allSatisfy({ $0.files?.isEmpty != false }) {
                                         Text(turn.parts.isEmpty && turn.looked ? "Not in a git repository." : turn.isRunning ? "No files changed yet." : "This turn changed no files.")
-                                            .foregroundStyle(Color.ink(0.5))
+                                            .foregroundStyle(Color.part(.faintText, on: .center))
                                     }
                                     if let message = turn.message?.trimmingCharacters(in: .whitespacesAndNewlines), !message.isEmpty {
                                         VStack(alignment: .leading, spacing: 6) {
@@ -1278,6 +1278,7 @@ struct ReviewView: View {
         }
         .font(font)
         .background(model.background)
+        .environment(\.surface, .center)
     }
 
     /// Brings the file asked for to the top, once every file has its place. At
@@ -1400,7 +1401,7 @@ struct ReviewView: View {
     private func caption(_ text: String) -> some View {
         Text(text.uppercased())
             .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(Color.ink(0.45))
+            .foregroundStyle(Color.part(.faintText, on: .center))
     }
 
     private func header(_ turn: Agent.Turn) -> some View {
@@ -1410,12 +1411,12 @@ struct ReviewView: View {
                 if turn.reviewed {
                     Label("Reviewed", icon: .checkmarkCircleFilled, size: 12)
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(DiffColors.added)
+                        .foregroundStyle(Color.part(.added, on: .center))
                 }
             }
             Text(marked(turn.prompt.isEmpty ? "(no text)" : turn.prompt, .prompt))
                 .font(Font(NSFont.systemFont(ofSize: model.font.pointSize + 2, weight: .medium) as CTFont))
-                .foregroundStyle(Color.ink(0.95))
+                .foregroundStyle(Color.part(.text, on: .center))
                 .textSelection(.enabled)
             TimelineView(.periodic(from: .now, by: 1)) { timeline in
                 let (label, color) = TurnCard.label(turn)
@@ -1430,10 +1431,10 @@ struct ReviewView: View {
                     if failed > 0 {
                         Text("·")
                         Text(failed == 1 ? "1 command failed" : "\(failed) commands failed")
-                            .foregroundStyle(Agent.State.blocked.color)
+                            .foregroundStyle(Color.part(.blocked, on: .center))
                     }
                 }
-                .foregroundStyle(Color.ink(0.5))
+                .foregroundStyle(Color.part(.faintText, on: .center))
             }
         }
         .padding(.bottom, 4)
@@ -1461,16 +1462,16 @@ struct ReviewView: View {
             if !isFolded {
                 if file.isTooLarge == true {
                     Text("Untracked and over \(GitSnapshot.largestUntracked / 1_048_576) MB, so left out of the snapshots: changed, with no diff to show.")
-                        .foregroundStyle(Color.ink(0.45))
+                        .foregroundStyle(Color.part(.faintText, on: .center))
                         .padding(.horizontal, 10)
                 } else if model.missing.contains(part.root) {
                     Text("This turn's snapshot is no longer in the repository: git has pruned it.")
-                        .foregroundStyle(Color.ink(0.45))
+                        .foregroundStyle(Color.part(.faintText, on: .center))
                         .padding(.horizontal, 10)
                 } else if let diff = model.diffs[key] {
                     lines(diff, part: part, file: file, isNear: isNear)
                 } else {
-                    Text("Loading…").foregroundStyle(Color.ink(0.45)).padding(.horizontal, 10)
+                    Text("Loading…").foregroundStyle(Color.part(.faintText, on: .center)).padding(.horizontal, 10)
                 }
                 Color.clear.frame(height: Self.gap)
             }
@@ -1489,27 +1490,27 @@ struct ReviewView: View {
                 HStack(spacing: 8) {
                     IconView(isFolded ? .chevronRight : .chevronDown, size: 12)
                         .frame(width: 12)
-                        .foregroundStyle(Color.ink(0.5))
+                        .foregroundStyle(Color.part(.faintText, on: .center))
                         .help(isFolded ? "Show Changes" : "Hide Changes")
                     Text(marked(file.path, .path(key)))
                         .fontWeight(.medium)
-                        .foregroundStyle(Color.ink(isReverted(key) ? 0.5 : 0.9))
-                        .strikethrough(isReverted(key), color: Color.ink(0.4))
+                        .foregroundStyle(Color.part(isReverted(key) ? .faintText : .text, on: .center))
+                        .strikethrough(isReverted(key), color: Color.part(.faintText, on: .center))
                         .lineLimit(1)
                         .truncationMode(.head)
                     Spacer(minLength: 8)
                     if let added = file.added, let deleted = file.deleted {
-                        if added > 0 { Text("+\(added)").foregroundStyle(DiffColors.added) }
-                        if deleted > 0 { Text("−\(deleted)").foregroundStyle(DiffColors.deleted) }
+                        if added > 0 { Text("+\(added)").foregroundStyle(Color.part(.added, on: .center)) }
+                        if deleted > 0 { Text("−\(deleted)").foregroundStyle(Color.part(.deleted, on: .center)) }
                     } else {
-                        Text(file.isTooLarge == true ? "too large" : "binary").foregroundStyle(Color.ink(0.45))
+                        Text(file.isTooLarge == true ? "too large" : "binary").foregroundStyle(Color.part(.faintText, on: .center))
                     }
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             if model.whole.contains(key) {
-                Text("Whole file").foregroundStyle(Color.ink(0.5)).help("Command-Backslash shows only the changes again")
+                Text("Whole file").foregroundStyle(Color.part(.faintText, on: .center)).help("Command-Backslash shows only the changes again")
             }
             noteStatus(key, root: part.root, path: file.path)
             revertActions(key, root: part.root, path: file.path)
@@ -1518,7 +1519,7 @@ struct ReviewView: View {
         .padding(.horizontal, 10)
         .frame(maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 6).fill(model.background))
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.ink(1, opacity: 0.07)).padding(-0.5))
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.part(.text, on: .center).opacity(0.07)).padding(-0.5))
         .background { spot.mark(.path(key), of: model) }
     }
 
@@ -1540,7 +1541,7 @@ struct ReviewView: View {
         case .locked(let lock):
             IconView(.lock, size: 14)
                 .frame(width: 14)
-                .foregroundStyle(Color.ink(0.35))
+                .foregroundStyle(Color.part(.faintText, on: .center))
                 .help(lock.reason(reverted: false))
         case .reverted, nil:
             Color.clear.frame(width: 14, height: 1)
@@ -1560,7 +1561,7 @@ struct ReviewView: View {
                     else { "not sent" }
                 } else { nil }
             Text(heard.map { "\(done) · \($0)" } ?? done)
-                .foregroundStyle(Color.ink(0.5))
+                .foregroundStyle(Color.part(.faintText, on: .center))
                 .help(noteHelp(note))
         }
     }
@@ -1579,13 +1580,13 @@ struct ReviewView: View {
         case .ready:
             Button { model.confirmRevert([key]) } label: { IconView(.undo) }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.ink(0.6))
+                .foregroundStyle(Color.part(.secondaryText, on: .center))
                 .disabled(model.isReverting)
                 .help("Revert this file to before the turn")
         case .reverted(let lock):
             Button("Put Back") { model.putBack(root: root, path: path) }
                 .buttonStyle(.plain)
-                .foregroundStyle(lock == nil ? Color.accentColor : Color.ink(0.35))
+                .foregroundStyle(lock == nil ? Color.part(.accent, on: .center) : Color.part(.faintText, on: .center))
                 .disabled(lock != nil || model.isReverting)
                 .help(lock?.reason(reverted: true) ?? "Put the turn's version of this file back")
         default:
@@ -1605,7 +1606,7 @@ struct ReviewView: View {
         let tokens = model.tokens[key]
         VStack(alignment: .leading, spacing: 0) {
             if diff.lines.isEmpty {
-                Text("No change left in this file.").foregroundStyle(Color.ink(0.45)).padding(10)
+                Text("No change left in this file.").foregroundStyle(Color.part(.faintText, on: .center)).padding(10)
             } else if !isNear, kept.isEmpty {
                 Color.clear.frame(height: measured.height)
             } else {
@@ -1642,7 +1643,7 @@ struct ReviewView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 4)
         .overlay {
-            RoundedRectangle(cornerRadius: 6).strokeBorder(Color.ink(1, opacity: 0.06)).allowsHitTesting(false)
+            RoundedRectangle(cornerRadius: 6).strokeBorder(Color.part(.separator, on: .center)).allowsHitTesting(false)
         }
     }
 
@@ -1676,7 +1677,7 @@ struct ReviewView: View {
                 HStack(spacing: 10) {
                     counts(turn)
                     foldAndSelect
-                    if !showsKeys { Text(keys).lineLimit(1).foregroundStyle(Color.ink(0.4)) }
+                    if !showsKeys { Text(keys).lineLimit(1).foregroundStyle(Color.part(.faintText, on: .center)) }
                 }
                 HStack(spacing: 10) {
                     counts(turn)
@@ -1685,14 +1686,14 @@ struct ReviewView: View {
                 HStack(spacing: 10) { counts(turn) }
                 Color.clear.frame(width: 0, height: 0)
             }
-            .foregroundStyle(Color.ink(0.6))
+            .foregroundStyle(Color.part(.secondaryText, on: .center))
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 10) {
                 if !model.selected.isEmpty {
                     let count = model.selected.count
                     Button(role: .destructive) { model.confirmRevert(model.selected) } label: {
                         Label(count == 1 ? "Revert 1 File…" : "Revert \(count) Files…", icon: .undo)
-                            .foregroundStyle(DiffColors.deleted)
+                            .foregroundStyle(Color.part(.deleted, on: .center))
                     }
                     .buttonStyle(.bordered)
                     .disabled(model.isReverting)
@@ -1718,28 +1719,28 @@ struct ReviewView: View {
         }
         .padding(.horizontal, 16)
         .frame(height: 40)
-        .background(Color.ink(1, opacity: 0.04))
-        .overlay(alignment: .top) { Rectangle().fill(Color.ink(1, opacity: 0.08)).frame(height: 1) }
+        .background(Color.part(.card, on: .center))
+        .overlay(alignment: .top) { Rectangle().fill(Color.part(.separator, on: .center)).frame(height: 1) }
     }
 
     @ViewBuilder private func counts(_ turn: Agent.Turn) -> some View {
         let totals = turn.totals
         Text(totals.files == 1 ? "1 file" : "\(totals.files) files").monospacedDigit()
-        if totals.added > 0 { Text("+\(totals.added)").foregroundStyle(DiffColors.added).monospacedDigit() }
-        if totals.deleted > 0 { Text("−\(totals.deleted)").foregroundStyle(DiffColors.deleted).monospacedDigit() }
+        if totals.added > 0 { Text("+\(totals.added)").foregroundStyle(Color.part(.added, on: .center)).monospacedDigit() }
+        if totals.deleted > 0 { Text("−\(totals.deleted)").foregroundStyle(Color.part(.deleted, on: .center)).monospacedDigit() }
     }
 
     @ViewBuilder private var foldAndSelect: some View {
         if model.turn.totals.files > 1 {
             Button(model.isAllFolded ? "Expand All" : "Collapse All") { model.toggleAllFolded() }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.ink(0.75))
+                .foregroundStyle(Color.part(.text, on: .center))
                 .help(model.isAllFolded ? "Show every file's changes" : "Fold every file down to its name")
         }
         if !model.revertable.isEmpty {
             Button(model.isAllSelected ? "Deselect All" : "Select All") { model.toggleSelectAll() }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.ink(0.75))
+                .foregroundStyle(Color.part(.text, on: .center))
                 .disabled(model.isReverting)
                 .help(model.isAllSelected ? "Pick no files to revert" : "Pick every file that can be reverted")
         }
@@ -1785,12 +1786,12 @@ private struct ReviewKeys: View {
         .frame(width: 184, alignment: .leading)
         .frame(maxHeight: .infinity, alignment: .top)
         .clipped()
-        .background(Color.ink(1, opacity: 0.03))
-        .overlay(alignment: .trailing) { Rectangle().fill(Color.ink(1, opacity: 0.08)).frame(width: 1) }
+        .background(Color.part(.card, on: .center))
+        .overlay(alignment: .trailing) { Rectangle().fill(Color.part(.separator, on: .center)).frame(width: 1) }
     }
 
     private func title(_ text: String) -> some View {
-        Text(text).fontWeight(.semibold).foregroundStyle(Color.ink(0.8))
+        Text(text).fontWeight(.semibold).foregroundStyle(Color.part(.text, on: .center))
     }
 
     private func key(_ key: String, _ does: String) -> some View {
@@ -1799,12 +1800,12 @@ private struct ReviewKeys: View {
                 .font(.system(size: 11, weight: .medium, design: .rounded))
                 .lineLimit(1)
                 .fixedSize()
-                .foregroundStyle(Color.ink(0.85))
+                .foregroundStyle(Color.part(.text, on: .center))
                 .padding(.horizontal, 5)
                 .frame(minWidth: 20, minHeight: 18)
-                .background(RoundedRectangle(cornerRadius: 4).fill(Color.ink(1, opacity: 0.1)))
+                .background(RoundedRectangle(cornerRadius: 4).fill(Color.part(.text, on: .center).opacity(0.1)))
                 .frame(width: 48, alignment: .leading)
-            Text(does).foregroundStyle(Color.ink(0.6)).lineLimit(1)
+            Text(does).foregroundStyle(Color.part(.secondaryText, on: .center)).lineLimit(1)
         }
     }
 }
@@ -1817,7 +1818,7 @@ private struct MarkedBar: View {
 
     var body: some View {
         if model.marked == key {
-            RoundedRectangle(cornerRadius: 1.5).fill(Color.accentColor).frame(width: 3).allowsHitTesting(false)
+            RoundedRectangle(cornerRadius: 1.5).fill(Color.part(.accent, on: .center)).frame(width: 3).allowsHitTesting(false)
         }
     }
 }
@@ -1829,8 +1830,8 @@ private struct CursorMark: View {
 
     var body: some View {
         if model.cursor == place {
-            Rectangle().fill(Color.accentColor.opacity(0.18))
-                .overlay { Rectangle().strokeBorder(Color.accentColor, lineWidth: 1) }
+            Rectangle().fill(Color.part(.accent, on: .center).opacity(0.18))
+                .overlay { Rectangle().strokeBorder(Color.part(.accent, on: .center), lineWidth: 1) }
                 .allowsHitTesting(false)
         }
     }
@@ -2019,18 +2020,18 @@ extension ReviewView {
         let typed = model.typed.count
         if typed > 0 {
             Text(typed == 1 ? "1 in Claude's prompt" : "\(typed) in Claude's prompt")
-                .foregroundStyle(Color.ink(0.5))
+                .foregroundStyle(Color.part(.faintText, on: .center))
                 .help("Typed into Claude's prompt: sent once you submit it. Your next prompt settles which went.")
             Button("Mark Unsent") { model.markUnsent() }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.ink(0.75))
+                .foregroundStyle(Color.part(.text, on: .center))
                 .help("You cleared the prompt: send them again later")
         }
         let count = model.unsent.count
         if count > 0 {
             Button { model.copyComments() } label: { IconView(.copy) }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.ink(0.75))
+                .foregroundStyle(Color.part(.text, on: .center))
                 .help("Copy the comments as the prompt Send would type")
             let state = model.sendState
             Button { model.sendComments() } label: {
@@ -2090,9 +2091,9 @@ private struct ReviewLineRow<Row: View>: View {
                     if isHovered, line.kind != .hunk, !isDrafting {
                         Button { model.startComment(root: root, path: path, on: line) } label: {
                             IconView(.addBold, size: 12)
-                                .foregroundStyle(Color.white)
+                                .foregroundStyle(Color.over(.accent, on: .center))
                                 .frame(width: 15, height: 15)
-                                .background(RoundedRectangle(cornerRadius: 4).fill(Color.accentColor))
+                                .background(RoundedRectangle(cornerRadius: 4).fill(Color.part(.accent, on: .center)))
                         }
                         .buttonStyle(.plain)
                         .padding(.leading, 2)
@@ -2132,16 +2133,16 @@ private struct CommentCard: View {
                     if line == nil {
                         Text(comment.location(showingRoot: false))
                             .font(Font(model.codeFont as CTFont))
-                            .foregroundStyle(Color.ink(0.5))
+                            .foregroundStyle(Color.part(.faintText, on: .center))
                     }
                     if let sent = comment.sent {
                         Label("Sent \(sent.formatted(date: .omitted, time: .shortened))", icon: .send, size: 12)
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(Color.ink(0.45))
+                            .foregroundStyle(Color.part(.faintText, on: .center))
                     } else if comment.typed != nil {
                         Label("In Claude's prompt", icon: .keyboard, size: 12)
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(Color.ink(0.45))
+                            .foregroundStyle(Color.part(.faintText, on: .center))
                             .help("Typed into Claude's prompt: sent once you submit it")
                     }
                     Spacer(minLength: 4)
@@ -2154,18 +2155,18 @@ private struct CommentCard: View {
                         .buttonStyle(.plain)
                         .help("Remove the comment")
                 }
-                .foregroundStyle(Color.ink(0.55))
+                .foregroundStyle(Color.part(.secondaryText, on: .center))
                 Text(FoundWords.mark(AttributedString(comment.text), model.found, current: model.match == place))
                     .font(Font(model.font as CTFont))
-                    .foregroundStyle(Color.ink(0.9))
+                    .foregroundStyle(Color.part(.text, on: .center))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color.ink(1, opacity: 0.06)))
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.part(.card, on: .center)))
             .overlay(alignment: .leading) {
-                Rectangle().fill(Color.accentColor.opacity(comment.sent == nil ? 0.8 : 0.3)).frame(width: 2)
+                Rectangle().fill(Color.part(.accent, on: .center).opacity(comment.sent == nil ? 0.8 : 0.3)).frame(width: 2)
             }
             .opacity(comment.sent == nil ? 1 : 0.6)
             .background { spot.mark(place, of: model) }
@@ -2186,8 +2187,8 @@ private struct CommentComposer: View {
                 .scrollContentBackground(.hidden)
                 .frame(minHeight: 54, maxHeight: 160)
                 .padding(4)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color.ink(1, opacity: 0.05)))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor.opacity(focused ? 0.7 : 0.3)))
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color.part(.card, on: .center)))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.part(.accent, on: .center).opacity(focused ? 0.7 : 0.3)))
                 .focused($focused)
             HStack(spacing: 10) {
                 Button("Cancel") { model.cancelDraft() }

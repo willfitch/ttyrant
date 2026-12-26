@@ -31,7 +31,7 @@ final class TabCountButton: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     private var label: NSAttributedString {
-        let color = NSColor.ink(0.9, alpha: 1)
+        let color = NSColor.part(.text)
         let text = NSMutableAttributedString(
             string: "\(count)",
             attributes: [
@@ -53,7 +53,7 @@ final class TabCountButton: NSView {
         let pill = NSRect(
             x: (bounds.width - width) / 2, y: (bounds.height - Self.pillHeight) / 2, width: width,
             height: Self.pillHeight)
-        NSColor.ink(1, alpha: isPressed ? 0.22 : isHovered ? 0.17 : 0.11).setFill()
+        NSColor.part(.text).withAlphaComponent(isPressed ? 0.22 : isHovered ? 0.17 : 0.11).setFill()
         NSBezierPath(roundedRect: pill, xRadius: Self.pillHeight / 2, yRadius: Self.pillHeight / 2).fill()
         let label = label
         let size = label.size()

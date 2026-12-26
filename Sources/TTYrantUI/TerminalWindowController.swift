@@ -363,6 +363,16 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
         }
         statusBar.font = appearance.appFont
         for pane in panes.values { pane.apply(appearance) }
+        treeViews.values.forEach { $0.paintChrome() }
+        center.subviews.forEach { ($0 as? BroadcastBar)?.paintChrome() }
+        showBadge()
+    }
+
+    /// How many agents call for the user, on the strip.
+    private func showBadge() {
+        let attention = app?.agents.roster.attention ?? [:]
+        area.setBadge(
+            attention.count, color: (attention.values.max() ?? .unread).color, panel: Self.agentsPanel)
     }
 
     /// What closing the window would cut short.
@@ -2034,10 +2044,8 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
     private func updateTitles() {
         // The tab in view has nothing left to tell.
         layout.selected?.panes.forEach { unseenCommands[$0] = nil }
-        let attention = app?.agents.roster.attention ?? [:]
         tabBar.update(items: tabItems(), selected: layout.selectedTab)
-        area.setBadge(
-            attention.count, color: (attention.values.max() ?? .unread).color, panel: Self.agentsPanel)
+        showBadge()
         window?.title = activePane?.title ?? "TTYrant"
         // Which pane types go to is marked only where there is a choice.
         showFocusRings()
@@ -2884,7 +2892,7 @@ final class FrameCornerView: NSView {
                 withCenter: NSPoint(x: 0, y: 0), radius: radius, startAngle: 90, endAngle: 0, clockwise: true)
         }
         path.close()
-        ChromeColors.shared.bar.setFill()
+        NSColor.part(.tabBar).setFill()
         path.fill()
     }
 }

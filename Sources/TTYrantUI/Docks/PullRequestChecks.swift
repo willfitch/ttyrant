@@ -169,11 +169,11 @@ struct PullRequestChecksHeading: View {
             .font(.system(size: 10))
             .monospacedDigit()
             .lineLimit(1)
-            .foregroundStyle(standing == .failed ? Agent.warningColor : Color.ink(0.5))
+            .foregroundStyle(standing == .failed ? Color.part(.warning) : Color.part(.faintText))
             .help(standing.help)
             Button(action: check) {
                 IconView(.refresh, size: 14)
-                    .foregroundStyle(Color.ink(standing.canCheck ? 0.72 : 0.25))
+                    .foregroundStyle(Color.part(standing.canCheck ? .text : .faintText))
                     .frame(width: 20, height: 20)
                     .contentShape(Rectangle())
             }
@@ -203,7 +203,7 @@ struct PullRequestMark: View {
                     }
                 }
             }
-            .foregroundStyle(Agent.warningColor)
+            .foregroundStyle(Color.part(.warning))
             .fixedSize()
             .help(Self.help(error, checked: check.checked))
             .accessibilityElement(children: .ignore)

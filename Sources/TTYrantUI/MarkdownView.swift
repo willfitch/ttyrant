@@ -34,6 +34,7 @@ struct ParsedMarkdownView: View {
 }
 
 private struct MarkdownBlocksView: View {
+    @Environment(\.surface) private var surface
     let blocks: [MarkdownBlock]
     let font: NSFont
     let codeFont: NSFont
@@ -69,10 +70,10 @@ private struct MarkdownBlocksView: View {
         case .heading(let level, let runs):
             text(runs)
                 .font(Font(NSFont.systemFont(ofSize: font.pointSize + CGFloat(max(0, 4 - level)) * 2, weight: .semibold) as CTFont))
-                .foregroundStyle(Color.ink(0.95))
+                .foregroundStyle(Color.part(.text, on: surface))
                 .padding(.top, 4)
         case .paragraph(let runs):
-            text(runs).lineSpacing(Self.lineSpacing).foregroundStyle(Color.ink(0.85))
+            text(runs).lineSpacing(Self.lineSpacing).foregroundStyle(Color.part(.text, on: surface))
         case .list(let items, let start):
             let target = isTarget ? found?.best(of: items.map { $0.blocks.map(\.words).joined(separator: "\n") }) : nil
             VStack(alignment: .leading, spacing: Self.itemSpacing) {
@@ -90,43 +91,43 @@ private struct MarkdownBlocksView: View {
                 Text(FoundWords.mark(code, found))
                     .font(Font(codeFont as CTFont))
                     .lineSpacing(2)
-                    .foregroundStyle(Color.ink(0.85))
+                    .foregroundStyle(Color.part(.text, on: surface))
                     .fixedSize()
                     .padding(10)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color.ink(1, opacity: 0.05)))
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.part(.text, on: surface).opacity(0.05)))
         case .table(let header, let rows, let alignments):
             ScrollView(.horizontal, showsIndicators: false) {
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 0, verticalSpacing: 0) {
                     GridRow {
                         ForEach(Array(header.enumerated()), id: \.offset) { column, cell in
-                            text(cell).fontWeight(.semibold).foregroundStyle(Color.ink(0.9))
+                            text(cell).fontWeight(.semibold).foregroundStyle(Color.part(.text, on: surface))
                                 .tableCell(alignments[column])
                         }
                     }
-                    .background(Color.ink(1, opacity: 0.06))
+                    .background(Color.part(.text, on: surface).opacity(0.06))
                     ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                         GridRow {
                             ForEach(Array(row.enumerated()), id: \.offset) { column, cell in
-                                text(cell).foregroundStyle(Color.ink(0.85)).tableCell(alignments[column])
+                                text(cell).foregroundStyle(Color.part(.text, on: surface)).tableCell(alignments[column])
                             }
                         }
-                        .background(Color.ink(1, opacity: index % 2 == 1 ? 0.025 : 0))
+                        .background(Color.part(.text, on: surface).opacity(index % 2 == 1 ? 0.025 : 0))
                     }
                 }
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.ink(1, opacity: 0.1)))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.part(.separator, on: surface)))
                 .clipShape(RoundedRectangle(cornerRadius: 6))
             }
         case .quote(let blocks):
             MarkdownBlocksView(blocks: blocks, font: font, codeFont: codeFont, found: found, isTarget: isTarget)
-                .foregroundStyle(Color.ink(0.65))
+                .foregroundStyle(Color.part(.secondaryText, on: surface))
                 .padding(.leading, 10)
-                .overlay(alignment: .leading) { Rectangle().fill(Color.ink(1, opacity: 0.2)).frame(width: 2) }
+                .overlay(alignment: .leading) { Rectangle().fill(Color.part(.text, on: surface).opacity(0.2)).frame(width: 2) }
         case .rule:
-            Rectangle().fill(Color.ink(1, opacity: 0.12)).frame(height: 1)
+            Rectangle().fill(Color.part(.separator, on: surface)).frame(height: 1)
         case .html(let html):
-            Text(html).font(Font(codeFont as CTFont)).foregroundStyle(Color.ink(0.6))
+            Text(html).font(Font(codeFont as CTFont)).foregroundStyle(Color.part(.secondaryText, on: surface))
         }
     }
 
@@ -134,17 +135,17 @@ private struct MarkdownBlocksView: View {
     private func marker(_ item: MarkdownItem, number: Int?) -> some View {
         if let checked = item.checked {
             IconView(checked ? .checkboxChecked : .checkboxUnchecked)
-                .foregroundStyle(checked ? DiffColors.added : Color.ink(0.5))
+                .foregroundStyle(checked ? Color.part(.added, on: surface) : Color.part(.faintText, on: surface))
         } else {
             Text(number.map { "\($0)." } ?? "•")
                 .monospacedDigit()
-                .foregroundStyle(Color.ink(0.5))
+                .foregroundStyle(Color.part(.faintText, on: surface))
                 .frame(minWidth: 14, alignment: .trailing)
         }
     }
 
     private func text(_ runs: [MarkdownRun]) -> Text {
-        MarkdownView.text(runs, font: font, codeFont: codeFont, found: found)
+        MarkdownView.text(runs, font: font, codeFont: codeFont, found: found, on: surface)
     }
 }
 
@@ -178,13 +179,13 @@ struct MarkdownPreview: View, Equatable {
 
 extension MarkdownView {
     /// A block's runs, each set as Markdown asked.
-    static func text(_ runs: [MarkdownRun], font: NSFont, codeFont: NSFont, found: SearchQuery? = nil) -> Text {
+    static func text(_ runs: [MarkdownRun], font: NSFont, codeFont: NSFont, found: SearchQuery? = nil, on surface: ThemeSurface = .panel) -> Text {
         var styled = AttributedString()
         for run in runs {
             var piece = AttributedString(run.text)
             if run.isCode {
                 piece.font = Font(codeFont as CTFont)
-                piece.backgroundColor = Color.ink(1, opacity: 0.08)
+                piece.backgroundColor = Color.part(.text, on: surface).opacity(0.08)
             } else if run.isBold || run.isItalic {
                 var traits: NSFontDescriptor.SymbolicTraits = []
                 if run.isBold { traits.insert(.bold) }

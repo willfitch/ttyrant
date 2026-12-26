@@ -24,6 +24,9 @@ public struct Theme: Equatable, Identifiable, Sendable {
         /// An agent's usage toward its `/clear` mark: with room to spare,
         /// halfway, and at the mark. Between them the color blends.
         public var usage = Appearance.defaultAgentUsageColors
+        /// The parts of the app with a color of their own. The rest follow the
+        /// other colors, and keep following them when those change.
+        public var parts: [ThemePart: String] = [:]
 
         /// Without colors of their own, the panels take the terminal's
         /// background and the border a shade of the panels'.

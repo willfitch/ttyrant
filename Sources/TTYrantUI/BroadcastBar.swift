@@ -15,7 +15,7 @@ final class BroadcastChip: NSView {
         didSet { label.stringValue = "\(number)" }
     }
     var isTarget = true {
-        didSet { if isTarget != oldValue { paint() } }
+        didSet { if isTarget != oldValue { paintChrome() } }
     }
 
     override init(frame: NSRect) {
@@ -28,7 +28,7 @@ final class BroadcastChip: NSView {
         addSubview(label)
         setAccessibilityElement(true)
         setAccessibilityRole(.checkBox)
-        paint()
+        paintChrome()
     }
 
     @available(*, unavailable)
@@ -52,14 +52,14 @@ final class BroadcastChip: NSView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        paint()
+        paintChrome()
     }
 
-    private func paint() {
-        let accent = NSColor.systemOrange
-        layer?.borderColor = (isTarget ? accent : NSColor.ink(0.5)).cgColor
-        layer?.backgroundColor = isTarget ? accent.cgColor : NSColor.ink(0.1, alpha: 0.85).cgColor
-        label.textColor = isTarget ? .black : NSColor.ink(0.6)
+    func paintChrome() {
+        let accent = NSColor.part(.warning, on: .center)
+        layer?.borderColor = (isTarget ? accent : NSColor.part(.faintText, on: .center)).cgColor
+        layer?.backgroundColor = isTarget ? accent.cgColor : NSColor.part(.tabBar, on: .center).withAlphaComponent(0.85).cgColor
+        label.textColor = isTarget ? .over(.warning, on: .center) : .part(.secondaryText, on: .center)
         setAccessibilityValue(isTarget)
     }
 }
@@ -109,7 +109,7 @@ final class BroadcastBar: NSView, NSTextFieldDelegate {
         wantsLayer = true
 
         icon.image = Icon.broadcast.image(description: "Broadcast")
-        icon.contentTintColor = .systemOrange
+        icon.contentTintColor = .part(.warning)
         icon.toolTip = "Broadcast to the panes picked here"
         addSubview(icon)
 
@@ -136,7 +136,7 @@ final class BroadcastBar: NSView, NSTextFieldDelegate {
         closeButton.action = #selector(close)
         closeButton.toolTip = "Close (Esc)"
         addSubview(closeButton)
-        paint()
+        paintChrome()
     }
 
     @available(*, unavailable)
@@ -144,6 +144,8 @@ final class BroadcastBar: NSView, NSTextFieldDelegate {
 
     /// Shows a tab's broadcast: its panes, their numbers, which are sent to.
     func show(_ panes: [Pane], live: Bool) {
+        // The theme may have changed while the bar was closed.
+        paintChrome()
         if live != isLive {
             isLive = live
             liveSwitch.state = live ? .on : .off
@@ -208,18 +210,20 @@ final class BroadcastBar: NSView, NSTextFieldDelegate {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        paint()
+        paintChrome()
     }
 
-    private func paint() {
-        layer?.backgroundColor = NSColor.ink(0.13).cgColor
-        liveSwitch.contentTintColor = .systemOrange
-        closeButton.contentTintColor = NSColor.ink(0.6)
+    func paintChrome() {
+        layer?.backgroundColor = NSColor.part(.tabBar).cgColor
+        icon.contentTintColor = .part(.warning)
+        liveSwitch.contentTintColor = .part(.warning)
+        closeButton.contentTintColor = NSColor.part(.secondaryText)
+        needsDisplay = true
     }
 
     override func draw(_ dirtyRect: NSRect) {
         // A line along the top, between the bar and the panes.
-        NSColor.ink(0.25).setFill()
+        NSColor.part(.separator).setFill()
         NSRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1).fill()
     }
 

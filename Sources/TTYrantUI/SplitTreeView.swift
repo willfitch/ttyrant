@@ -145,7 +145,18 @@ final class SplitTreeView: NSView, NSSplitViewDelegate {
     }
 }
 
+extension SplitTreeView {
+    /// Draws the dividers again, in the colors the theme has now.
+    func paintChrome() {
+        func paint(_ view: NSView) {
+            if view is PaneSplitView { view.needsDisplay = true }
+            view.subviews.forEach(paint)
+        }
+        paint(self)
+    }
+}
+
 /// A split view whose divider can be seen against a terminal's background.
 private final class PaneSplitView: NSSplitView {
-    override var dividerColor: NSColor { NSColor.ink(0.5, alpha: 1) }
+    override var dividerColor: NSColor { NSColor.part(.faintText, on: .center) }
 }

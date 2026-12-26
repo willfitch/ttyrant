@@ -101,7 +101,6 @@ private final class KeyPanel: NSPanel {
 struct SearchView: View {
     @Bindable var model: SearchModel
     @FocusState private var isTyping: Bool
-    private var colors: ChromeColors { .shared }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -127,13 +126,13 @@ struct SearchView: View {
             }
             .padding(.horizontal, 16)
             .frame(height: SearchPanel.fieldHeight)
-            Rectangle().fill(Color.ink(1, opacity: 0.1)).frame(height: 1)
+            Rectangle().fill(Color.part(.separator)).frame(height: 1)
             list
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color(nsColor: colors.bar))
+        .background(Color.part(.tabBar))
         .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.ink(1, opacity: 0.16)))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.part(.separator)))
         .onAppear { isTyping = true }
     }
 
@@ -165,7 +164,7 @@ struct SearchView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(result.title)
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Color.ink(0.93))
+                    .foregroundStyle(Color.part(.text))
                     .truncationMode(.middle)
                 if !result.detail.isEmpty {
                     Text(result.detail).font(.system(size: 11)).foregroundStyle(.secondary)
@@ -178,7 +177,7 @@ struct SearchView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: SearchPanel.rowHeight)
-        .background(RoundedRectangle(cornerRadius: 7).fill(Color.ink(1, opacity: isHighlighted ? 0.1 : 0)))
+        .background(RoundedRectangle(cornerRadius: 7).fill(isHighlighted ? Color.part(.rowHover) : Color.clear))
         .contentShape(Rectangle())
         .onContinuousHover { if case .active = $0 { model.hover(result.id) } }
         .onTapGesture { model.open(result) }

@@ -16,21 +16,21 @@ struct SilentClaudeNote: View {
                 Text(count == 1
                     ? "Claude is running in a pane but not reporting to TTYrant."
                     : "Claude is running in \(count) panes but not reporting to TTYrant.")
-                    .foregroundStyle(Color.ink(0.88))
+                    .foregroundStyle(Color.part(.text))
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 PanelHeaderButton(icon: .dismiss, help: "Dismiss", action: dismiss)
             }
             Text(Self.reason)
-                .foregroundStyle(Color.ink(0.6))
+                .foregroundStyle(Color.part(.secondaryText))
                 .fixedSize(horizontal: false, vertical: true)
             if let goToTab {
                 Button("Go to Tab", action: goToTab)
                     .buttonStyle(.plain)
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(Color.part(.accent))
             }
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.ink(1, opacity: 0.06)))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.part(.card)))
     }
 }

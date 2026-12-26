@@ -21,11 +21,11 @@ struct TicketsPanelView: View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 if let shown = model.shown {
-                    TicketMark(mark: model.finder.mark(shown.listed.plugin), size: 16).foregroundStyle(Color.ink(0.72))
+                    TicketMark(mark: model.finder.mark(shown.listed.plugin), size: 16).foregroundStyle(Color.part(.text))
                 }
                 Text(model.shown?.listed.key ?? "Tickets")
                     .font(font.weight(.semibold))
-                    .foregroundStyle(Color.ink(0.88))
+                    .foregroundStyle(Color.part(.text))
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 4)
@@ -54,7 +54,7 @@ struct TicketsPanelView: View {
             } else {
                 Text("Click an agent's ticket to read it here.")
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(Color.ink(0.5))
+                    .foregroundStyle(Color.part(.faintText))
                     .padding(.horizontal, 14)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -79,13 +79,13 @@ private struct TicketBody: View {
         LazyVStack(alignment: .leading, spacing: 14) {
             Text(shown.listed.title)
                 .font(Font(NSFont.systemFont(ofSize: model.font.pointSize + 3, weight: .semibold) as CTFont))
-                .foregroundStyle(Color.ink(0.95))
+                .foregroundStyle(Color.part(.text))
                 .fixedSize(horizontal: false, vertical: true)
             if let problem = shown.problem {
                 VStack(alignment: .leading, spacing: 6) {
                     if let read = shown.read {
                         Text("Out of date: last read \(read.formatted(.relative(presentation: .named))).")
-                            .foregroundStyle(Agent.warningColor)
+                            .foregroundStyle(Color.part(.warning))
                     }
                     ProblemNote(problem: problem)
                 }
@@ -127,9 +127,9 @@ private struct TicketBody: View {
 
     private func row(_ label: String, @ViewBuilder _ value: () -> some View) -> some View {
         GridRow {
-            Text(label).foregroundStyle(Color.ink(0.5))
+            Text(label).foregroundStyle(Color.part(.faintText))
             value()
-                .foregroundStyle(Color.ink(0.88))
+                .foregroundStyle(Color.part(.text))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -139,7 +139,7 @@ private struct TicketBody: View {
         DetailBlock("Comments") {
         } content: {
             if let reason = shown.commentsUnavailable {
-                Text(reason).foregroundStyle(Color.ink(0.35)).fixedSize(horizontal: false, vertical: true)
+                Text(reason).foregroundStyle(Color.part(.faintText)).fixedSize(horizontal: false, vertical: true)
             } else {
                 // Mostly the same thing stands in the way of both, and is said above.
                 if let problem = shown.commentsProblem, problem != shown.problem { ProblemNote(problem: problem) }
@@ -148,10 +148,10 @@ private struct TicketBody: View {
                         Button("\(shown.omitted) more in the browser") { shown.listed.openInBrowser() }
                             .buttonStyle(.link)
                     } else if comments.isEmpty {
-                        Text("No comments").foregroundStyle(Color.ink(0.5))
+                        Text("No comments").foregroundStyle(Color.part(.faintText))
                     }
                 } else if shown.commentsProblem == nil {
-                    Text("Loading…").foregroundStyle(Color.ink(0.5))
+                    Text("Loading…").foregroundStyle(Color.part(.faintText))
                 }
             }
         }
@@ -172,7 +172,7 @@ private struct TicketBody: View {
                 CommentField(model: model, shown: shown)
             }
         } else if let reason = model.addingUnavailable {
-            Text(reason).foregroundStyle(Color.ink(0.35)).fixedSize(horizontal: false, vertical: true)
+            Text(reason).foregroundStyle(Color.part(.faintText)).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -290,11 +290,11 @@ private struct CommentField: View {
                 .padding(.horizontal, 3)
                 .padding(.vertical, 5)
                 .frame(height: 72)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color.ink(0.11)))
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color.part(.card)))
                 .overlay(alignment: .topLeading) {
                     if shown.draft.isEmpty {
                         Text(isReply ? "Reply" : "Add a comment")
-                            .foregroundStyle(Color.ink(0.4))
+                            .foregroundStyle(Color.part(.faintText))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 5)
                             .allowsHitTesting(false)
@@ -327,10 +327,10 @@ private struct CommentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(comment.comment.author?.name ?? "Unknown").fontWeight(.semibold).foregroundStyle(Color.ink(0.88))
+                Text(comment.comment.author?.name ?? "Unknown").fontWeight(.semibold).foregroundStyle(Color.part(.text))
                 if let created = comment.created {
                     Text(created.formatted(.relative(presentation: .named)))
-                        .foregroundStyle(Color.ink(0.45))
+                        .foregroundStyle(Color.part(.faintText))
                         .help(created.formatted(date: .long, time: .shortened))
                 }
                 Spacer(minLength: 0)
@@ -341,7 +341,7 @@ private struct CommentView: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.ink(1, opacity: 0.04)))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.part(.card)))
         .padding(.leading, CGFloat(min(comment.depth, Self.deepest)) * 16)
     }
 }
@@ -351,7 +351,7 @@ private struct ProblemNote: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(problem.message).foregroundStyle(Color.ink(0.6)).fixedSize(horizontal: false, vertical: true)
+            Text(problem.message).foregroundStyle(Color.part(.secondaryText)).fixedSize(horizontal: false, vertical: true)
             if let url = problem.url.flatMap(URL.init(string:)), url.scheme == "https" {
                 Button("Open in Browser") { NSWorkspace.shared.open(url) }.help(url.absoluteString)
             }

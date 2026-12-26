@@ -35,7 +35,7 @@ struct AgentDetailView: View {
                         .frame(width: 22, height: 14)
                     Text(agent.title)
                         .font(font.weight(.semibold))
-                        .foregroundStyle(Color.ink(0.95))
+                        .foregroundStyle(Color.part(.text))
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .help(Self.about(agent))
@@ -48,7 +48,7 @@ struct AgentDetailView: View {
                 } else {
                     Text("Agent")
                         .font(font.weight(.semibold))
-                        .foregroundStyle(Color.ink(0.88))
+                        .foregroundStyle(Color.part(.text))
                 }
                 Spacer(minLength: 4)
                 PanelHeaderButton(icon: .subtract, help: "Hide", action: model.onToggleDetail)
@@ -97,7 +97,7 @@ struct AgentDetailView: View {
             } else {
                 VStack(spacing: 6) {
                     if model.isTabSilent {
-                        Text("Claude is running here but not reporting to TTYrant.").foregroundStyle(Color.ink(0.88))
+                        Text("Claude is running here but not reporting to TTYrant.").foregroundStyle(Color.part(.text))
                         Text(SilentClaudeNote.reason)
                     } else {
                         Text("No agent in this tab.")
@@ -105,7 +105,7 @@ struct AgentDetailView: View {
                 }
                 .font(font)
                 .multilineTextAlignment(.center)
-                .foregroundStyle(Color.ink(0.5))
+                .foregroundStyle(Color.part(.faintText))
                 .padding(.horizontal, 14)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -222,7 +222,7 @@ struct DetailBlock<Accessory: View, Content: View>: View {
             HStack(spacing: 6) {
                 Text(title.uppercased())
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Color.ink(0.45))
+                    .foregroundStyle(Color.part(.faintText))
                     // Beside a long accessory, a second line would move what is under it.
                     .lineLimit(1)
                     .layoutPriority(1)
@@ -344,12 +344,12 @@ struct AgentDetailBody: View {
 
             if let denied = agent.denied {
                 block("Denied by auto mode") {
-                    Text(denied).foregroundStyle(Agent.State.blocked.color)
+                    Text(denied).foregroundStyle(Color.part(.blocked))
                 }
             }
             if let question = agent.question {
                 block(agent.reviewsPlan ? "Plan ready" : "Asking you") {
-                    Text(question).foregroundStyle(Color.ink(0.85))
+                    Text(question).foregroundStyle(Color.part(.text))
                 }
             }
             if !agent.approvals.isEmpty {
@@ -361,7 +361,7 @@ struct AgentDetailBody: View {
                 // At work, the running turn's card names the latest call:
                 // a block here came and went with every call.
                 block("Asking to run") {
-                    Text(tool).foregroundStyle(Color.ink(0.85))
+                    Text(tool).foregroundStyle(Color.part(.text))
                 }
             }
             if !agent.subagents.isEmpty {
@@ -375,7 +375,7 @@ struct AgentDetailBody: View {
                 block("Running in the background") {
                     ForEach(agent.tasks) { task in
                         Text(task.line)
-                            .foregroundStyle(Color.ink(0.85))
+                            .foregroundStyle(Color.part(.text))
                             .lineLimit(2)
                             .help(task.kind.map { "\($0): \(task.line)" } ?? task.line)
                     }
@@ -396,7 +396,7 @@ struct AgentDetailBody: View {
                     if let pull = pulls.branch {
                         Text("On this branch, not from this session")
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(Color.ink(0.4))
+                            .foregroundStyle(Color.part(.faintText))
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.top, pulls.session.isEmpty ? 0 : 4)
                         PullRequestRow(pull: pull, mark: mark(pull.url))
@@ -404,7 +404,7 @@ struct AgentDetailBody: View {
                     if !pulls.earlier.isEmpty || undoesPulls {
                         HStack(spacing: 6) {
                             Text("Before /clear")
-                                .foregroundStyle(Color.ink(0.4))
+                                .foregroundStyle(Color.part(.faintText))
                             Spacer(minLength: 0)
                             if undoesPulls {
                                 HeadingButton(
@@ -462,7 +462,7 @@ struct AgentDetailBody: View {
                 }
                 if agent.toReview > 0 {
                     HeadingButton(
-                        title: "Mark All as Reviewed", icon: .checkmark, color: TurnCard.reviewColor,
+                        title: "Mark All as Reviewed", icon: .checkmark, color: Color.part(.review),
                         help: agent.toReview == 1 ? "Mark the turn left to review reviewed" : "Mark the \(agent.toReview) turns left to review reviewed",
                         action: markAllReviewed)
                 }
@@ -509,10 +509,10 @@ struct AgentDetailBody: View {
                     StateDot(state: agent.state, color: agent.stateColor, size: 7)
                     Text(agent.stateLabel)
                         .foregroundStyle(
-                            agent.state == .idle || agent.state == .working ? Color.ink(0.65) : agent.stateColor)
+                            agent.state == .idle || agent.state == .working ? Color.part(.secondaryText) : agent.stateColor)
                         .help(agent.stateHelp)
                     ElapsedTime(since: agent.since)
-                        .foregroundStyle(Color.ink(0.5))
+                        .foregroundStyle(Color.part(.faintText))
                 }
                 .fixedSize()
                 if let model = agent.model {
@@ -523,7 +523,7 @@ struct AgentDetailBody: View {
                     separator
                     ContextPercent(
                         percent: percent, context: agent.context,
-                        color: dueClear != nil ? Agent.warningColor : Color.ink(0.85))
+                        color: dueClear != nil ? Color.part(.warning) : Color.part(.text))
                     if let dueClear { ClearBadge(threshold: dueClear) }
                 }
                 if let mode = agent.permissionMode {
@@ -540,12 +540,12 @@ struct AgentDetailBody: View {
                     .help(git.worktree.map { "\(git.branch), in worktree \($0)" } ?? git.branch)
                 HStack(spacing: 6) {
                     if git.files == 0 {
-                        Text("No changes").foregroundStyle(Color.ink(0.5)).fixedSize()
+                        Text("No changes").foregroundStyle(Color.part(.faintText)).fixedSize()
                     } else {
                         HStack(spacing: 6) {
                             Text(git.files == 1 ? "1 file" : "\(git.files) files")
-                            Text("+\(git.added)").foregroundStyle(Color.hue(red: 0.45, green: 0.78, blue: 0.5))
-                            Text("-\(git.deleted)").foregroundStyle(Color.hue(red: 0.93, green: 0.45, blue: 0.43))
+                            Text("+\(git.added)").foregroundStyle(Color.part(.added))
+                            Text("-\(git.deleted)").foregroundStyle(Color.part(.deleted))
                         }
                         .monospacedDigit()
                         .fixedSize()
@@ -565,11 +565,11 @@ struct AgentDetailBody: View {
                     .padding(.top, 4)
             }
         }
-        .foregroundStyle(Color.ink(0.85))
+        .foregroundStyle(Color.part(.text))
     }
 
     private var separator: some View {
-        Text("·").foregroundStyle(Color.ink(0.35))
+        Text("·").foregroundStyle(Color.part(.faintText))
     }
 
     private func block(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
@@ -600,11 +600,11 @@ private struct ContextPercent: View {
                 HStack(spacing: 3) {
                     label
                     IconView(.chart, size: 12)
-                        .foregroundStyle(Color.ink(isHovered ? 0.85 : 0.5))
+                        .foregroundStyle(Color.part(isHovered ? .text : .faintText))
                 }
                 .padding(.horizontal, 4)
                 .padding(.vertical, 1)
-                .background(RoundedRectangle(cornerRadius: 4).fill(Color.ink(isHovered ? 0.12 : 0)))
+                .background(RoundedRectangle(cornerRadius: 4).fill(isHovered ? Color.part(.rowHover) : Color.clear))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -645,7 +645,7 @@ private struct ContextBreakdownView: View {
                             Text(part.kind).lineLimit(1).fixedSize()
                             GeometryReader { geometry in
                                 Capsule()
-                                    .fill(Color.accentColor.opacity(0.7))
+                                    .fill(Color.part(.accent).opacity(0.7))
                                     .frame(width: max(2, geometry.size.width * Double(part.tokens) / Double(total)))
                                     .frame(maxHeight: .infinity)
                             }
@@ -726,7 +726,7 @@ private struct PullRequestList: View {
                     IconView(isOpen ? .chevronDown : .chevronRight, size: 12)
                     Text(fold.line).monospacedDigit()
                 }
-                .foregroundStyle(Color.ink(isHovered ? 0.85 : 0.5))
+                .foregroundStyle(Color.part(isHovered ? .text : .faintText))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -762,7 +762,7 @@ struct PullRequestRow: View {
                 // Always there, so that the title does not move on hover.
                 Button(action: remove) {
                     IconView(.delete, size: 14)
-                        .foregroundStyle(Color.ink(isOverRemove ? 0.95 : 0.55))
+                        .foregroundStyle(Color.part(isOverRemove ? .text : .secondaryText))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -789,7 +789,7 @@ struct PullRequestRow: View {
         Text(pull.title)
             .lineLimit(1)
             .truncationMode(.tail)
-            .foregroundStyle(Color.ink(0.6))
+            .foregroundStyle(Color.part(.secondaryText))
     }
 }
 
@@ -801,21 +801,21 @@ private struct PullRequestLink: View {
 
     private var standing: (text: String, color: Color) {
         switch pull.state {
-        case .merged: ("Merged", Color.hue(red: 0.69, green: 0.55, blue: 0.95))
-        case .closed: ("Closed", Color.hue(red: 0.93, green: 0.45, blue: 0.43))
+        case .merged: ("Merged", Color.part(.merged))
+        case .closed: ("Closed", Color.part(.failure))
         case .open:
             if let queue = pull.queue {
                 queue.isUnmergeable
-                    ? ("Cannot merge", Color.hue(red: 0.93, green: 0.45, blue: 0.43))
-                    : ("Queued", Color.hue(red: 0.9, green: 0.75, blue: 0.4))
+                    ? ("Cannot merge", Color.part(.failure))
+                    : ("Queued", Color.part(.review))
             } else if pull.isDraft {
-                ("Draft", Color.ink(0.6))
+                ("Draft", Color.part(.secondaryText))
             } else if pull.review == "APPROVED" {
-                ("Approved", Color.hue(red: 0.45, green: 0.78, blue: 0.5))
+                ("Approved", Color.part(.success))
             } else if pull.review == "CHANGES_REQUESTED" {
-                ("Changes requested", Color.hue(red: 0.93, green: 0.45, blue: 0.43))
+                ("Changes requested", Color.part(.failure))
             } else {
-                ("Open", Color.hue(red: 0.45, green: 0.78, blue: 0.5))
+                ("Open", Color.part(.success))
             }
         }
     }
@@ -823,9 +823,9 @@ private struct PullRequestLink: View {
     private var checks: (icon: Icon, color: Color, meaning: String)? {
         // Those of the branch passed before it could join the queue.
         switch pull.queue.map(\.checks) ?? pull.checks {
-        case .passing: (.checkmarkCircleFilled, Color.hue(red: 0.45, green: 0.78, blue: 0.5), "Checks pass")
-        case .failing: (.dismissCircleFilled, Color.hue(red: 0.93, green: 0.45, blue: 0.43), "Checks fail")
-        case .running: (.clockFilled, Color.hue(red: 0.9, green: 0.75, blue: 0.4), "Checks are running")
+        case .passing: (.checkmarkCircleFilled, Color.part(.success), "Checks pass")
+        case .failing: (.dismissCircleFilled, Color.part(.failure), "Checks fail")
+        case .running: (.clockFilled, Color.part(.review), "Checks are running")
         case nil: nil
         }
     }

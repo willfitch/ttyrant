@@ -15,7 +15,7 @@ final class StatusBarView: NSView {
     static let leadingInset = DockAreaView.stripWidth
     private static let trailingInset: CGFloat = 10
     private static let spacing: CGFloat = 16
-    private static var textColor: NSColor { NSColor.inkOnBorder(0.72) }
+    private static var textColor: NSColor { .part(.text, on: .border) }
 
     var onOpenDirectory: (() -> Void)?
     var onShowGit: (() -> Void)?
@@ -33,7 +33,6 @@ final class StatusBarView: NSView {
     private let commandLabel = NSTextField(labelWithString: "")
     private let commandSpinner = NSProgressIndicator()
     private var command: CommandStatus.Summary?
-    static let succeededColor = NSColor(calibratedRed: 0.42, green: 0.78, blue: 0.47, alpha: 1)
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -106,8 +105,8 @@ final class StatusBarView: NSView {
         let icon: (icon: Icon, color: NSColor)? =
             switch command.kind {
             case .running: nil
-            case .failed: (.dismissCircle, TabBarView.blockedColor)
-            case .succeeded: (.checkmarkCircle, Self.succeededColor)
+            case .failed: (.dismissCircle, .part(.failure, on: .border))
+            case .succeeded: (.checkmarkCircle, .part(.success, on: .border))
             }
         if let icon {
             let size = font.pointSize + 3
@@ -117,7 +116,7 @@ final class StatusBarView: NSView {
             text.append(NSAttributedString(attachment: attachment))
             text.append(NSAttributedString(string: " "))
         }
-        let color = command.kind == .failed ? TabBarView.blockedColor : Self.textColor
+        let color = command.kind == .failed ? .part(.failure, on: .border) : Self.textColor
         text.append(NSAttributedString(string: command.text, attributes: [.font: font, .foregroundColor: color]))
         commandLabel.attributedStringValue = text
         commandLabel.setAccessibilityLabel(

@@ -124,7 +124,7 @@ struct MacrosPanelView: View {
             HStack {
                 Text("Macros")
                     .font(Font(model.font as CTFont).weight(.semibold))
-                    .foregroundStyle(Color.ink(0.88))
+                    .foregroundStyle(Color.part(.text))
                 Spacer()
                 PanelHeaderButton(icon: .add, help: "New Macro", action: model.onNew)
                 PanelHeaderButton(icon: .subtract, help: "Hide", action: model.onHide)
@@ -136,7 +136,7 @@ struct MacrosPanelView: View {
             if model.store.saved.macros.isEmpty {
                 VStack(spacing: 10) {
                     Text("No saved macros")
-                        .foregroundStyle(Color.ink(0.55))
+                        .foregroundStyle(Color.part(.secondaryText))
                     Button("New Macro…", action: model.onNew)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -197,23 +197,23 @@ private struct MacroGroupHeader: View {
         HStack(spacing: 8) {
             IconView(.chevronRight, size: 12)
                 .rotationEffect(.degrees(isFolded ? 0 : 90))
-                .foregroundStyle(Color.ink(0.5))
+                .foregroundStyle(Color.part(.faintText))
                 .frame(width: 10, height: 20)
             WorkspaceTile(color: kind.color, symbol: nil, icon: kind.icon)
             VStack(alignment: .leading, spacing: 1) {
                 Text(kind == .command ? "CLI Commands" : "Queries").lineLimit(1).truncationMode(.tail)
                 Text("\(count) \(count == 1 ? "macro" : "macros")")
                     .font(.system(size: max(model.font.pointSize - 2, 9)))
-                    .foregroundStyle(Color.ink(0.5))
+                    .foregroundStyle(Color.part(.faintText))
             }
             Spacer(minLength: 2)
         }
-        .foregroundStyle(Color.ink(0.8))
+        .foregroundStyle(Color.part(.text))
         .padding(.leading, 4)
         .padding(.trailing, 8)
         .padding(.vertical, 5)
         .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 7).fill(Color(nsColor: isHovered ? ChromeColors.shared.raised : .clear)))
+        .background(RoundedRectangle(cornerRadius: 7).fill((isHovered ? Color.part(.rowHover) : Color.clear)))
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
         .onTapGesture { model.fold(kind) }
@@ -232,23 +232,23 @@ private struct MacroRow: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            IconView(macro.kind.icon, size: 14).foregroundStyle(Color.ink(0.55))
+            IconView(macro.kind.icon, size: 14).foregroundStyle(Color.part(.secondaryText))
             Text(macro.name).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 2)
         }
         .font(.system(size: max(model.font.pointSize - 1, 9)))
         .fontWeight(isSelected ? .medium : .regular)
-        .foregroundStyle(Color.ink(isSelected ? 0.95 : 0.66))
+        .foregroundStyle(Color.part(isSelected ? .text : .secondaryText))
         .padding(.horizontal, 7)
         .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 6, style: .continuous).fill(
-                isSelected ? Color(nsColor: macro.kind.color.nsColor).opacity(0.28) : Color.ink(1, opacity: isHovered ? 0.06 : 0)))
+                isSelected ? Color(nsColor: macro.kind.color.nsColor).opacity(0.28) : isHovered ? Color.part(.rowHover) : Color.clear))
         .padding(.leading, 18)
         .padding(.trailing, 2)
         // The line that ties the macros to their type, under its arrow.
         .background(alignment: .leading) {
-            Rectangle().fill(Color.ink(1, opacity: 0.12)).frame(width: 1).padding(.vertical, -1).padding(.leading, 8.5)
+            Rectangle().fill(Color.part(.separator)).frame(width: 1).padding(.vertical, -1).padding(.leading, 8.5)
         }
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
