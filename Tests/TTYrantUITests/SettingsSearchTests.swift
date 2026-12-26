@@ -14,7 +14,7 @@ import TTYrantKit
     }
 
     @Test func findsSettingsOnEveryPage() {
-        #expect(titles("scrollback", on: .terminal) == ["Unlimited", "Lines to keep"])
+        #expect(titles("scrollback", on: .terminal) == ["Unlimited", "Lines to keep", "Save the history of open terminals"])
         #expect(titles("font", on: .git) == ["Font"])
         #expect(titles("FONT", on: .appearance).count == 5)
         #expect(titles("untracked", on: .git) == ["List untracked files"])
