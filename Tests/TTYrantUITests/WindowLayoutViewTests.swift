@@ -548,6 +548,37 @@ import TTYrantKit
         return (bar, items)
     }
 
+    @Test func backAndForwardAreBetweenTheWindowsButtonsAndTheTabs() {
+        let (bar, _) = bar(width: 900, tabs: 2, selected: 0)
+        bar.layoutSubtreeIfNeeded()
+        #expect(bar.backButton.frame.minX >= 78)
+        #expect(bar.backButton.frame.maxX <= bar.forwardButton.frame.minX)
+        #expect(bar.forwardButton.frame.maxX <= TabBarView.leadingInset)
+        #expect(!bar.backButton.isEnabled && !bar.forwardButton.isEnabled)
+    }
+
+    /// The system gives Control with a bracket as a control character: the
+    /// menu has to know the chord all the same.
+    @Test(arguments: [("[", "\u{1b}", UInt16(33)), ("]", "\u{1d}", UInt16(30))])
+    func aMenuTakesControlCommandBrackets(key: String, typed: String, code: UInt16) throws {
+        final class Target: NSObject {
+            var count = 0
+            @objc func chosen() { count += 1 }
+        }
+        let chord = try #require(KeyChord("ctrl+cmd+" + key))
+        let target = Target()
+        let menu = NSMenu()
+        let item = NSMenuItem(title: "", action: #selector(Target.chosen), keyEquivalent: chord.menuKeyEquivalent)
+        item.keyEquivalentModifierMask = chord.menuModifierMask
+        item.target = target
+        menu.addItem(item)
+        let event = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.control, .command], timestamp: 0, windowNumber: 0,
+            context: nil, characters: typed, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code))
+        #expect(menu.performKeyEquivalent(with: event))
+        #expect(target.count == 1)
+    }
+
     @Test func fewTabsDoNotScroll() {
         let (bar, _) = bar(width: 1200, tabs: 4, selected: 3)
         #expect(!bar.overflows)

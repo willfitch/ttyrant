@@ -884,6 +884,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSApp.keyWindow?.performClose(nil)
             }
         case .broadcastInput: activeController?.toggleBroadcastBar()
+        case .goBack: activeController?.goBack()
+        case .goForward: activeController?.goForward()
         case .focusNextPane: activeController?.focusNeighbor(offset: 1)
         case .focusPreviousPane: activeController?.focusNeighbor(offset: -1)
         case .clear:
@@ -1097,7 +1099,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         main.addItem(menu("TTYrant", [.about, nil, .checkForUpdates, nil, .openSettings, .newShortcut, nil, .quit]))
         main.addItem(menu("Shell", [.newWindow, .newWorkspace, .newTab, .newQueryTab, .newConnection, .newMacro, .reopenClosedTab, .newAgent, .clearFinishedTurns, nil, .saveQuery, .saveQueryAs, nil, .splitRight, .splitDown, nil, .broadcastInput, nil, .openInFinder, .push, .pull, .rebase, .fetch, nil, .closePane]))
         main.addItem(menu("Edit", [.undo, .redo, nil, .copy, .paste, .selectAll, nil, .lineStart, .lineEnd, .deleteLine, nil, .find, .findNext, .findPrevious, .useSelectionForFind, nil, .previousPrompt, .nextPrompt, nil, .clear]))
-        main.addItem(menu("View", [.search, nil, .toggleWorkspacesPanel, .toggleGitPanel, .toggleAgentsPanel, .toggleConnectionsPanel, .toggleMacrosPanel, .toggleTicketsPanel, nil, .toggleAgentDetail]))
+        main.addItem(menu("View", [.search, nil, .goBack, .goForward, nil, .toggleWorkspacesPanel, .toggleGitPanel, .toggleAgentsPanel, .toggleConnectionsPanel, .toggleMacrosPanel, .toggleTicketsPanel, nil, .toggleAgentDetail]))
         main.addItem(toolsMenu())
         let window = menu(
             "Window",

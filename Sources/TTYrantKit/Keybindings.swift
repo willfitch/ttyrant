@@ -56,6 +56,8 @@ public enum ActionID: String, CaseIterable, Sendable {
     case pull = "git.pull"
     case rebase = "git.rebase"
     case fetch = "git.fetch"
+    case goBack = "history.back"
+    case goForward = "history.forward"
     case focusNextPane = "pane.focusNext"
     case focusPreviousPane = "pane.focusPrevious"
     case clear = "terminal.clear"
@@ -124,6 +126,8 @@ public enum ActionID: String, CaseIterable, Sendable {
         case .pull: "Pull"
         case .rebase: "Rebase onto Main Branch"
         case .fetch: "Fetch"
+        case .goBack: "Back"
+        case .goForward: "Forward"
         case .focusNextPane: "Select Next Pane"
         case .focusPreviousPane: "Select Previous Pane"
         case .clear: "Clear"
@@ -194,8 +198,10 @@ public enum ActionID: String, CaseIterable, Sendable {
         case .pull: nil
         case .rebase: nil
         case .fetch: nil
-        case .focusNextPane: "cmd+]"
-        case .focusPreviousPane: "cmd+["
+        case .goBack: "cmd+["
+        case .goForward: "cmd+]"
+        case .focusNextPane: "ctrl+cmd+]"
+        case .focusPreviousPane: "ctrl+cmd+["
         case .clear: "cmd+k"
         case .undo: "cmd+z"
         case .redo: "cmd+shift+z"
@@ -245,7 +251,7 @@ extension ActionID {
         ("Shell", [.newWindow, .newTab, .newQueryTab, .saveQuery, .saveQueryAs, .newConnection, .newMacro, .reopenClosedTab, .newAgent, .clearFinishedTurns, .splitRight, .splitDown, .broadcastInput, .closePane, .openInFinder, .push, .pull, .rebase, .fetch]),
         ("Edit", [.undo, .redo, .copy, .paste, .selectAll, .clear, .lineStart, .lineEnd, .deleteLine, .find, .findNext, .findPrevious, .useSelectionForFind, .previousPrompt, .nextPrompt]),
         ("Workspaces", [.newWorkspace, .renameWorkspace, .closeWorkspace, .nextWorkspace, .previousWorkspace] + showWorkspace),
-        ("View", [.search, .toggleWorkspacesPanel, .toggleGitPanel, .toggleAgentsPanel, .toggleConnectionsPanel, .toggleMacrosPanel, .toggleTicketsPanel, .toggleAgentDetail]),
+        ("View", [.search, .goBack, .goForward, .toggleWorkspacesPanel, .toggleGitPanel, .toggleAgentsPanel, .toggleConnectionsPanel, .toggleMacrosPanel, .toggleTicketsPanel, .toggleAgentDetail]),
         ("Window", [.focusNextPane, .focusPreviousPane, .nextTab, .previousTab] + showTab + [.showLastTab, .nextWaitingAgent]),
     ]
 }

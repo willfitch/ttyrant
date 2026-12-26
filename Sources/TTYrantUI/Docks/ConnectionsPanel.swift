@@ -9,7 +9,7 @@ import TTYrantKit
 /// controller does the rest.
 @MainActor
 @Observable
-final class ConnectionsPanelModel {
+final class ConnectionsPanelModel: HistoryPanel {
     let store: ConnectionStore
     var font = NSFont.systemFont(ofSize: 13)
     var selected: String?
@@ -191,6 +191,8 @@ final class ConnectionsPanelModel {
     /// A connection's id, its database, the schema if it has them, and what to create.
     @ObservationIgnored var onCreate: (String, String?, String?, CatalogObject.Kind) -> Void = { _, _, _, _ in }
     @ObservationIgnored var onHide: () -> Void = {}
+    /// Called with each row the user goes to, for the window's history.
+    @ObservationIgnored var onVisit: (Place) -> Void = { _ in }
     /// Called when a row is clicked, to give the tree the keyboard.
     @ObservationIgnored var onTakeKeyboard: () -> Void = {}
     /// Called on Escape, to give the keyboard back to the active pane.
@@ -575,7 +577,7 @@ private struct ConnectionRow: View {
         .background(RoundedRectangle(cornerRadius: 6).fill(rowFill(selected: model.selected == connection.id, hovered: isHovered)))
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
-        .simultaneousGesture(TapGesture().onEnded { model.selected = connection.id })
+        .simultaneousGesture(TapGesture().onEnded { model.visit(connection.id) })
         .contextMenu { ConnectionsRowMenu(model: model, row: row) }
         .help(helpText)
         .accessibilityElement(children: .combine)
@@ -655,7 +657,7 @@ private struct DatabaseRow: View {
         .background(RoundedRectangle(cornerRadius: 5).fill(rowFill(selected: model.selected == path, hovered: isHovered)))
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
-        .simultaneousGesture(TapGesture().onEnded { model.selected = path })
+        .simultaneousGesture(TapGesture().onEnded { model.visit(path) })
         .contextMenu { ConnectionsRowMenu(model: model, row: row) }
         .accessibilityAddTraits(model.selected == path ? .isSelected : [])
     }
@@ -721,7 +723,7 @@ private struct TreeRow: ViewModifier {
             .background(RoundedRectangle(cornerRadius: 5).fill(rowFill(selected: model.selected == path, hovered: isHovered)))
             .contentShape(Rectangle())
             .onHover { isHovered = $0 }
-            .simultaneousGesture(TapGesture().onEnded { model.selected = path })
+            .simultaneousGesture(TapGesture().onEnded { model.visit(path) })
             .accessibilityAddTraits(model.selected == path ? .isSelected : [])
     }
 }
