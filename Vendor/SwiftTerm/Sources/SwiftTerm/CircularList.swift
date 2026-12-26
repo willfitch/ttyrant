@@ -534,6 +534,17 @@ internal final class CircularBufferLineList {
     func trimStart (count: Int)
     {
         let c = count > self.count ? self.count : count
+        // TTYrant: let the trimmed lines go. Upstream leaves them in their slots
+        // until output overwrites them, so clearing the scrollback frees nothing.
+        for index in 0..<max (c, 0) {
+            let slot = getCyclicIndex(index)
+#if SWIFTTERM_EMBEDDED
+            if isLive, storage[slot]?.images != nil { owner?.lineWillRecycle(hadImages: true) }
+#else
+            if isLive, storage[slot]?.images != nil { owner.lineWillRecycle(hadImages: true) }
+#endif
+            storage[slot] = nil
+        }
         startIndex = startIndex + c
         if capacity != 0 {
             startIndex %= capacity

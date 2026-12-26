@@ -80,7 +80,7 @@ struct TerminalSettingsPane: View {
             } header: {
                 Text("Scrollback")
             } footer: {
-                Text("What each terminal keeps to scroll back to and to search, in memory only: 1 to 2 MB for every 1,000 lines. Fewer lines drop the oldest at once.")
+                Text("What each terminal keeps to scroll back to and to search, in memory only. Past that, the oldest lines are gone for good. Every 1,000 lines take 1 to 2 MB in each terminal, more in a wide one. A lower number drops the oldest at once.")
             }
 
             AppearanceFileButtons(store: store, openFile: openFile, defaults: \.withDefaultTerminal)
