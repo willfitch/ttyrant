@@ -317,6 +317,7 @@ import Testing
         changed.agentTellsPullRequestNews = true
         changed.agentClearByTokens = true
         changed.agentClearTokens = 250_000
+        changed.agentClearCompactions = 0
         changed.agentUsageBar = false
         changed.agentUsageBorder = true
         changed.agentUsageBorderWidth = 1.25
@@ -394,26 +395,60 @@ import Testing
         #expect(ClearMark(percent: 60, tokens: 2_000_000).emptyGauge(agent) == .init(fill: 0, mark: nil))
     }
 
+    @Test func compactionsMarkAnAgentHoweverLittleItHolds() {
+        var agent = Agent(paneID: "p", since: Date())
+        let mark = ClearMark(percent: 80, tokens: 180_000, compactions: 2)
+        // Before any usage is known too.
+        agent.compactions = 2
+        #expect(mark.due(agent) == .init(compactions: 2))
+        agent.contextTokens = 30_000
+        agent.compactions = 1
+        #expect(mark.due(agent) == nil)
+        agent.compactions = 3
+        #expect(mark.due(agent)?.reason == "the session was compacted 3 times")
+        // The bar still goes by what the context holds.
+        #expect(mark.progress(agent) == 30.0 / 180)
+        agent.contextTokens = 180_000
+        #expect(mark.due(agent)?.reason == "the context is past 180k tokens, and the session was compacted 3 times")
+
+        agent.contextTokens = 30_000
+        #expect(ClearMark(percent: 80, tokens: 180_000, compactions: 0).due(agent) == nil)
+        #expect(ClearMark(percent: 0, compactions: 2).due(agent) == nil)
+    }
+
+    @Test func theCompactionsThatMarkAnAgentAreRead() {
+        func read(_ value: Int) -> Appearance {
+            Appearance(json: Data(#"{"agents": {"clearAtCompactions": \#(value)}}"#.utf8))
+        }
+        #expect(read(4).agentClearMark.compactions == 4)
+        #expect(read(0).agentClearMark.compactions == 0)
+        #expect(read(0).problems.isEmpty)
+        for bad in [-1, 11] {
+            #expect(read(bad).agentClearMark.compactions == 2)
+            #expect(read(bad).problems.count == 1)
+        }
+    }
+
     @Test func clearMarkGoesByTokensWhenAsked() {
         let file = #"{"agents": {"clearBy": "tokens", "clearAtTokens": 150000}}"#
         let read = Appearance(json: Data(file.utf8))
-        #expect(read.agentClearMark == ClearMark(percent: 80, tokens: 150_000))
+        #expect(read.agentClearMark == ClearMark(percent: 80, tokens: 150_000, compactions: 2))
         #expect(read.problems.isEmpty)
         // A file without the keys keeps going by the share of the window.
-        #expect(Appearance().agentClearMark == ClearMark(percent: 80))
+        #expect(Appearance().agentClearMark == ClearMark(percent: 80, compactions: 2))
         let bad = Appearance(json: Data(#"{"agents": {"clearBy": "vibes", "clearAtTokens": 5}}"#.utf8))
-        #expect(bad.agentClearMark == ClearMark(percent: 80))
+        #expect(bad.agentClearMark == ClearMark(percent: 80, compactions: 2))
         #expect(bad.problems.count == 2)
 
         var agent = Agent(paneID: "p", since: Date())
         agent.contextPercent = 18
         agent.contextTokens = 180_000
-        #expect(ClearMark(percent: 80, tokens: 180_000).isDue(agent))
-        #expect(!ClearMark(percent: 80, tokens: 200_000).isDue(agent))
-        #expect(!ClearMark(percent: 80).isDue(agent))
-        #expect(ClearMark(percent: 15).isDue(agent))
+        #expect(ClearMark(percent: 80, tokens: 180_000).due(agent) != nil)
+        #expect(ClearMark(percent: 80, tokens: 200_000).due(agent) == nil)
+        #expect(ClearMark(percent: 80).due(agent) == nil)
+        #expect(ClearMark(percent: 15).due(agent) != nil)
         // Zero turns the mark off, whatever it goes by.
-        #expect(!ClearMark(percent: 0, tokens: 100_000).isDue(agent))
+        #expect(ClearMark(percent: 0, tokens: 100_000).due(agent) == nil)
         #expect(ClearMark(percent: 80, tokens: 180_000).threshold == "180k tokens")
         #expect(ClearMark(percent: 80).threshold == "80% full")
         #expect(ClearMark(percent: 80, tokens: 360_000).progress(agent) == 0.5)

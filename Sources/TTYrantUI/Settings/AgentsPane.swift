@@ -46,6 +46,15 @@ struct AgentsPane: View {
         }
     }
 
+    /// The compactions that mark an agent, in words.
+    private var compactions: String {
+        switch appearance.agentClearCompactions {
+        case 0: "Off"
+        case 1: "Once"
+        case let count: "\(count) times"
+        }
+    }
+
     private var context: some View {
         Section {
             Toggle("Mark an agent that is due a /clear", isOn: marksClear)
@@ -67,6 +76,11 @@ struct AgentsPane: View {
                         }
                     }
                 }
+                LabeledContent("Or when it was compacted") {
+                    Stepper(value: store.setting(\.agentClearCompactions), in: Appearance.agentClearCompactionsRange) {
+                        Text(compactions).monospacedDigit()
+                    }
+                }
                 Toggle("Show each agent's usage as a bar", isOn: store.setting(\.agentUsageBar))
                 Toggle("Draw the selected agent's usage around the terminals", isOn: store.setting(\.agentUsageBorder))
                 if appearance.agentUsageBorder {
@@ -83,7 +97,7 @@ struct AgentsPane: View {
         } header: {
             Text("Context")
         } footer: {
-            Text("A session near the end of its context works worse and costs more. The mark is a hint; nothing is cleared for you. A count of tokens means the same on every window size.")
+            Text("A session near the end of its context works worse and costs more. Compacting makes room, but keeps only a summary, so detail is lost each time. The mark is a hint; nothing is cleared for you. A count of tokens means the same on every window size.")
         }
     }
 }

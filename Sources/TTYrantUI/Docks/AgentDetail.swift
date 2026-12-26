@@ -273,7 +273,7 @@ struct AgentDetailBody: View {
     var isCheckingGitHub = false
     var checkGitHub: () -> Void = {}
     var dismissGitHubNote: () -> Void = {}
-    let dueClear: String?
+    let dueClear: ClearMark.Due?
     var meter: ContextMeter?
     /// Takes the pull requests from before a `/clear` off the list.
     var hideEarlierPulls: () -> Void = {}
@@ -523,8 +523,8 @@ struct AgentDetailBody: View {
                     separator
                     ContextPercent(
                         percent: percent, context: agent.context,
-                        color: dueClear != nil ? Color.part(.warning) : Color.part(.text))
-                    if let dueClear { ClearBadge(threshold: dueClear) }
+                        color: dueClear?.threshold != nil ? Color.part(.warning) : Color.part(.text))
+                    if let dueClear { ClearBadge(due: dueClear) }
                 }
                 if let mode = agent.permissionMode {
                     separator

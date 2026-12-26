@@ -96,18 +96,21 @@ import TTYrantKit
         #expect(model.meter(agent)?.threshold == "60% full")
         #expect(model.dueClear(agent) == nil)
         agent.contextPercent = 60
-        #expect(model.dueClear(agent) == "60% full")
+        #expect(model.dueClear(agent)?.threshold == "60% full")
 
         model.clearMark = ClearMark(percent: 60, tokens: 180_000)
         agent.contextTokens = 179_600
         #expect(model.meter(agent)?.threshold == "180k tokens")
         #expect(model.dueClear(agent) == nil)
         agent.contextTokens = 180_000
-        #expect(model.dueClear(agent) == "180k tokens")
+        #expect(model.dueClear(agent)?.threshold == "180k tokens")
 
         #expect(model.meter(agent)?.compactions == 0)
         agent.compactions = 2
         #expect(model.meter(agent)?.compactions == 2)
+        #expect(model.meter(agent)?.isCompactionDue == false)
+        model.clearMark.compactions = 2
+        #expect(model.meter(agent)?.isCompactionDue == true)
 
         model.showsUsageBar = false
         #expect(model.meter(agent) == nil)
