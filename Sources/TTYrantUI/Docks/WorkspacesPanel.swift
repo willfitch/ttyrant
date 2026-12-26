@@ -163,7 +163,7 @@ struct WorkspacesPanelView: View {
             HStack {
                 Text("Workspaces")
                     .font(Font(model.font as CTFont).weight(.semibold))
-                    .foregroundStyle(Color.ink(0.88))
+                    .foregroundStyle(Color.part(.text))
                 Spacer()
                 PanelHeaderButton(icon: .add, help: "New Workspace", action: model.onNew)
                 PanelHeaderButton(icon: .subtract, help: "Hide", action: model.onHide)
@@ -208,15 +208,15 @@ private struct DragOverlay: View {
                     .fixedSize()
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(Color(nsColor: ChromeColors.shared.raised), in: RoundedRectangle(cornerRadius: 6))
+                    .background(Color.part(.rowHover), in: RoundedRectangle(cornerRadius: 6))
                     .shadow(radius: 4, y: 2)
-                    .foregroundStyle(Color.ink(0.9))
+                    .foregroundStyle(Color.part(.text))
                     .offset(x: drag.location.x + 8, y: drag.location.y - 12)
                     .allowsHitTesting(false)
             case .workspace(let id):
                 if let y = insertionLine(for: id, at: drag.location.y) {
                     Capsule()
-                        .fill(Color.accentColor)
+                        .fill(Color.part(.accent))
                         .frame(height: 2)
                         .padding(.horizontal, 10)
                         .offset(y: y - 1)
@@ -255,8 +255,8 @@ private struct WorkspaceSection: View {
         .padding(2)
         .background {
             RoundedRectangle(cornerRadius: 8)
-                .fill(Color.accentColor.opacity(isDropTarget ? 0.12 : 0))
-                .strokeBorder(Color.accentColor, lineWidth: isDropTarget ? 2 : 0)
+                .fill(Color.part(.accent).opacity(isDropTarget ? 0.12 : 0))
+                .strokeBorder(Color.part(.accent), lineWidth: isDropTarget ? 2 : 0)
         }
         .opacity(isBeingMoved ? 0.45 : 1)
         .background {
@@ -282,7 +282,7 @@ struct WorkspaceTile: View {
 
     var body: some View {
         RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
-            .fill(color.map { Color(nsColor: $0.nsColor).gradient } ?? Color.ink(0.32).gradient)
+            .fill(color.map { Color(nsColor: $0.nsColor).gradient } ?? Color.part(.faintText).gradient)
             .frame(width: size, height: size)
             .overlay {
                 if let icon = icon ?? WorkspacesPanelModel.icon(named: symbol) {
@@ -354,7 +354,7 @@ private struct WorkspaceHeader: View {
     private static let foldWait: TimeInterval = 0.25
 
     private var isEditing: Bool { model.editing == item.id }
-    private var tint: Color { item.color.map { Color(nsColor: $0.nsColor) } ?? .accentColor }
+    private var tint: Color { item.color.map { Color(nsColor: $0.nsColor) } ?? Color.part(.accent) }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -363,7 +363,7 @@ private struct WorkspaceHeader: View {
             } label: {
                 IconView(.chevronRight, size: 12)
                     .rotationEffect(.degrees(item.isCollapsed ? 0 : 90))
-                    .foregroundStyle(Color.ink(0.5))
+                    .foregroundStyle(Color.part(.faintText))
                     .frame(width: 10, height: 20)
                     .contentShape(Rectangle())
             }
@@ -406,12 +406,12 @@ private struct WorkspaceHeader: View {
             if let shortcut = item.shortcut {
                 Text(shortcut)
                     .font(.system(size: max(model.font.pointSize - 2, 9)).monospacedDigit())
-                    .foregroundStyle(Color.ink(isHovered || isSelected ? 0.6 : 0.38))
+                    .foregroundStyle(Color.part(isHovered || isSelected ? .secondaryText : .faintText))
                     .help("Show this workspace")
             }
         }
         .font(Font(model.font as CTFont))
-        .foregroundStyle(Color.ink(isSelected ? 0.95 : 0.8))
+        .foregroundStyle(Color.part(.text))
         .padding(.leading, 4)
         .padding(.trailing, 8)
         .padding(.vertical, 5)
@@ -421,7 +421,7 @@ private struct WorkspaceHeader: View {
                 .fill(
                     isSelected
                         ? tint.opacity(0.14)
-                        : Color(nsColor: isHovered ? ChromeColors.shared.raised : .clear))
+                        : (isHovered ? Color.part(.rowHover) : Color.clear))
         )
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
@@ -461,7 +461,7 @@ struct Summary: View {
             .lineLimit(1)
             .truncationMode(.tail)
             .font(.system(size: max(model.font.pointSize - 2, 9)))
-            .foregroundStyle(Color.ink(0.5))
+            .foregroundStyle(Color.part(.faintText))
     }
 
     static let quiet = [
@@ -479,7 +479,7 @@ struct Summary: View {
         if item.blocked > 0 {
             parts.append((claude(item.blocked, "needs you", "need you"), Color(nsColor: Attention.blocked.color)))
         }
-        if item.working > 0 { parts.append((claude(item.working, "working", "working"), .accentColor)) }
+        if item.working > 0 { parts.append((claude(item.working, "working", "working"), Color.part(.working))) }
         if item.done > 0 {
             parts.append((claude(item.done, "finished", "finished"), Color(nsColor: Attention.unread.color)))
         }
@@ -551,7 +551,7 @@ private struct TabRowView: View {
 
     /// The tab on show in the window.
     private var isShown: Bool { tab.isSelected && model.selected == workspace.id }
-    private var tint: Color { workspace.color.map { Color(nsColor: $0.nsColor) } ?? .accentColor }
+    private var tint: Color { workspace.color.map { Color(nsColor: $0.nsColor) } ?? Color.part(.accent) }
     private var isBeingMoved: Bool {
         if case .tab(tab.id, _, _) = model.drag?.subject { return true }
         return false
@@ -560,7 +560,7 @@ private struct TabRowView: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(nsImage: tab.kind.image(size: 14))
-                .foregroundStyle(tab.kind == .agent ? Color.orange : Color.ink(0.55))
+                .foregroundStyle(tab.kind == .agent ? Color.orange : Color.part(.secondaryText))
                 .help(tab.kind.title)
             Text(tab.title)
                 .lineLimit(1)
@@ -575,20 +575,20 @@ private struct TabRowView: View {
         }
         .font(.system(size: max(model.font.pointSize - 1, 9)))
         .fontWeight(isShown ? .medium : .regular)
-        .foregroundStyle(Color.ink(isShown ? 0.95 : 0.66))
+        .foregroundStyle(Color.part(isShown ? .text : .secondaryText))
         .padding(.horizontal, 7)
         .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
         // The tab on show is a pill in its workspace's color, set in from
         // the edge so it reads as under the workspace, not beside it.
         .background(
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(isShown ? tint.opacity(0.28) : Color.ink(1, opacity: isHovered ? 0.06 : 0))
+                .fill(isShown ? tint.opacity(0.28) : isHovered ? Color.part(.rowHover) : Color.clear)
         )
         .padding(.leading, 18)
         .padding(.trailing, 2)
         // The line that ties a workspace's tabs to it, under its arrow.
         .background(alignment: .leading) {
-            Rectangle().fill(Color.ink(1, opacity: 0.12)).frame(width: 1).padding(.vertical, -1).padding(.leading, 8.5)
+            Rectangle().fill(Color.part(.separator)).frame(width: 1).padding(.vertical, -1).padding(.leading, 8.5)
         }
         .opacity(isBeingMoved ? 0.45 : 1)
         .contentShape(Rectangle())

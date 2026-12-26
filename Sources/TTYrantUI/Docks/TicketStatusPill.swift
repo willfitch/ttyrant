@@ -5,13 +5,10 @@ import TTYrantKit
 extension AgentTicket.Progress {
     /// Gray for what waits, blue for what is worked on, green for what is over.
     @MainActor var nsColor: NSColor {
-        let isLight = ChromeColors.shared.isLight
-        return switch self {
-        case .toDo: NSColor.ink(0.68)
-        case .inProgress:
-            isLight ? NSColor(srgbRed: 0.1, green: 0.38, blue: 0.82, alpha: 1) : NSColor(srgbRed: 0.42, green: 0.66, blue: 1, alpha: 1)
-        case .done:
-            isLight ? NSColor(srgbRed: 0.15, green: 0.5, blue: 0.2, alpha: 1) : NSColor(srgbRed: 0.5, green: 0.8, blue: 0.4, alpha: 1)
+        switch self {
+        case .toDo: .part(.secondaryText)
+        case .inProgress: .part(.working)
+        case .done: .part(.success)
         }
     }
 
@@ -69,7 +66,7 @@ struct TicketStatusPill: View {
         let color = progress.color
         HStack(spacing: 4) {
             Image(nsImage: progress.mark(size: markSize, color: progress.nsColor))
-            Text(name).foregroundStyle(Color.ink(0.92))
+            Text(name).foregroundStyle(Color.part(.text))
         }
         .lineLimit(1)
         .padding(.leading, 5)

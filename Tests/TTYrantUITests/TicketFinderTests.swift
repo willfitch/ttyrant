@@ -271,7 +271,7 @@ struct TicketFinderTests {
             let rows = VStack(alignment: .leading, spacing: 4) {
                 ForEach(tickets) { TicketRow(ticket: $0, mark: Icon.gitHub.image(size: 20, color: .white), show: {}, remove: {}) }
             }
-            let view = NSHostingView(rootView: rows.font(.system(size: 12)).foregroundStyle(Color.ink(0.92)))
+            let view = NSHostingView(rootView: rows.font(.system(size: 12)).foregroundStyle(Color.part(.text)))
             // Wider than what it is offered, it would push out of the panel.
             let taken = NSHostingController(rootView: rows).sizeThatFits(in: NSSize(width: width, height: 1000))
             #expect(taken.width <= width + 0.5)

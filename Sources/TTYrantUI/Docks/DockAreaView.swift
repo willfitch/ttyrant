@@ -215,7 +215,7 @@ final class DockAreaView: NSView {
             (place.edge == .right ? rightStrip : leftStrip).addSubview(line)
         }
         dropLine.wantsLayer = true
-        dropLine.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+        dropLine.layer?.backgroundColor = NSColor.part(.accent).cgColor
         dropLine.layer?.cornerRadius = 1
         paintChrome()
     }
@@ -227,7 +227,9 @@ final class DockAreaView: NSView {
     func paintChrome() {
         frameLayer.fillColor = ChromeColors.shared.border.cgColor
         buttons.values.forEach { $0.refresh() }
-        separators.values.forEach { $0.layer?.backgroundColor = NSColor.inkOnBorder(1, alpha: 0.14).cgColor }
+        separators.values.forEach { $0.layer?.backgroundColor = NSColor.part(.separator, on: .border).cgColor }
+        dropLine.layer?.backgroundColor = NSColor.part(.accent).cgColor
+        outline()
         bottomTabs.refresh()
     }
 
@@ -235,7 +237,7 @@ final class DockAreaView: NSView {
         for (place, island) in islands {
             let hasKeyboard = panelWithKeyboard != nil && docks[place.edge]?[place.slot].shown == panelWithKeyboard
             island.layer?.borderWidth = hasKeyboard ? 1.5 : 0
-            island.layer?.borderColor = NSColor.controlAccentColor.cgColor
+            island.layer?.borderColor = NSColor.part(.keyboardOutline).cgColor
         }
     }
 
@@ -263,7 +265,7 @@ final class DockAreaView: NSView {
 
     /// Puts a count on a panel's button in the strip, in `color`; zero
     /// takes it off.
-    func setBadge(_ count: Int, color: NSColor = TabBarView.attentionColor, panel: String) {
+    func setBadge(_ count: Int, color: NSColor = NSColor.part(.unread), panel: String) {
         buttons[panel]?.badge = count
         buttons[panel]?.badgeColor = color
     }
@@ -626,8 +628,11 @@ private final class DockStripButton: NSView {
         }
     }
     /// The color behind the count.
-    var badgeColor = TabBarView.attentionColor {
-        didSet { badgeLabel.layer?.backgroundColor = badgeColor.cgColor }
+    var badgeColor = NSColor.part(.unread) {
+        didSet {
+            badgeLabel.layer?.backgroundColor = badgeColor.cgColor
+            badgeLabel.textColor = badgeColor.textOver
+        }
     }
     private let icon = NSImageView()
     private let badgeLabel = NSTextField(labelWithString: "")
@@ -643,7 +648,7 @@ private final class DockStripButton: NSView {
         icon.image = image?.image(size: 20, description: title)
         addSubview(icon)
         badgeLabel.font = .systemFont(ofSize: 9, weight: .bold)
-        badgeLabel.textColor = .black
+        badgeLabel.textColor = badgeColor.textOver
         badgeLabel.alignment = .center
         badgeLabel.wantsLayer = true
         badgeLabel.layer?.backgroundColor = badgeColor.cgColor
@@ -662,9 +667,9 @@ private final class DockStripButton: NSView {
 
     func refresh() {
         // Lit in the accent color while its panel is open, as IntelliJ does.
-        let hover = NSColor.inkOnBorder(1, alpha: 0.09)
-        layer?.backgroundColor = (isOn ? NSColor.controlAccentColor : isHovered ? hover : .clear).cgColor
-        icon.contentTintColor = isOn ? .white : NSColor.inkOnBorder(0.72)
+        let hover = NSColor.part(.text, on: .border).withAlphaComponent(0.09)
+        layer?.backgroundColor = (isOn ? NSColor.part(.accent, on: .border) : isHovered ? hover : .clear).cgColor
+        icon.contentTintColor = isOn ? .over(.accent, on: .border) : .part(.text, on: .border)
     }
 
     override func layout() {
@@ -759,7 +764,7 @@ private final class DockTabBar: NSView {
     var tabFrames: [(id: String, frame: NSRect)] { tabs.map { ($0.id, $0.frame) } }
 
     func refresh() {
-        hide.contentTintColor = NSColor.ink(0.72, alpha: 1)
+        hide.contentTintColor = NSColor.part(.text)
         tabs.forEach { $0.refresh() }
     }
 
@@ -812,9 +817,9 @@ private final class DockTab: NSView {
     func refresh() {
         let fill =
             isSelected
-            ? NSColor.controlAccentColor.withAlphaComponent(0.35) : isHovered ? NSColor.ink(1, alpha: 0.09) : .clear
+            ? NSColor.part(.selectedRow) : isHovered ? NSColor.part(.rowHover) : .clear
         layer?.backgroundColor = fill.cgColor
-        label.textColor = NSColor.ink(isSelected || isHovered ? 0.95 : 0.72, alpha: 1)
+        label.textColor = NSColor.part(.text)
         setAccessibilityValue(isSelected)
     }
 
@@ -880,7 +885,7 @@ private final class DockDividerView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard isHovered || grab != nil else { return }
-        NSColor.controlAccentColor.setFill()
+        NSColor.part(.accent).setFill()
         let inset = DockAreaView.islandRadius
         let line =
             axis == .vertical

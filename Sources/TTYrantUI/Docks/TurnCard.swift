@@ -56,7 +56,7 @@ struct TurnCard: View, Equatable {
             Text(FoundWords.mark(turn.prompt.isEmpty ? "(no text)" : turn.prompt, found))
                 .lineLimit(found == nil ? 3 : nil)
                 .id(foundPlace == .prompt ? FoundWords.id : "prompt")
-                .foregroundStyle(Color.ink(turn.prompt.isEmpty ? 0.5 : 0.92))
+                .foregroundStyle(Color.part(turn.prompt.isEmpty ? .faintText : .text))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // Clear of the review mark in the corner.
                 .padding(.trailing, marksWidth)
@@ -68,7 +68,7 @@ struct TurnCard: View, Equatable {
                     .font(.system(size: 11, design: .monospaced))
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .foregroundStyle(Color.ink(0.6))
+                    .foregroundStyle(Color.part(.secondaryText))
                     .help(call.line)
             }
             subagents
@@ -78,7 +78,7 @@ struct TurnCard: View, Equatable {
                     Link(destination: link) {
                         Label { Text(FoundWords.mark(Self.opened(url), found)) } icon: { IconView(.merge, size: 14) }
                     }
-                    .foregroundStyle(Color.ink(0.75))
+                    .foregroundStyle(Color.part(.text))
                     .help(url)
                     .id(foundPlace == .pullRequest ? FoundWords.id : url)
                 }
@@ -92,25 +92,25 @@ struct TurnCard: View, Equatable {
                     MarkdownPreview(markdown: message, font: font)
                         .equatable()
                         .lineLimit(3)
-                        .foregroundStyle(Color.ink(0.6))
+                        .foregroundStyle(Color.part(.secondaryText))
                         .help(message)
                 }
             }
             if found != nil {
-                Button("Show less", action: fold).buttonStyle(.plain).foregroundStyle(Color.ink(0.55))
+                Button("Show less", action: fold).buttonStyle(.plain).foregroundStyle(Color.part(.secondaryText))
             }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.ink(1, opacity: isHovered ? 0.08 : turn.isRunning ? 0.06 : 0.035)))
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.part(isHovered ? .turnHover : turn.isRunning ? .runningTurn : .turn)))
         .overlay(
             RoundedRectangle(cornerRadius: 6)
                 .strokeBorder(
                     found != nil
-                        ? Color.accentColor
+                        ? Color.part(.accent)
                         : turn.isRunning
-                        ? Agent.State.working.color.opacity(0.5)
-                        : turn.needsReview ? Self.reviewColor.opacity(0.45) : Color.ink(1, opacity: 0.08)))
+                        ? Color.part(.working).opacity(0.5)
+                        : turn.needsReview ? Color.part(.review).opacity(0.45) : Color.part(.separator)))
         .overlay(alignment: .topTrailing) {
             HStack(spacing: Self.markSpacing) {
                 // A running turn stays: its hooks still write to it.
@@ -160,7 +160,6 @@ struct TurnCard: View, Equatable {
     private var showsReviewMark: Bool { turn.reviewed || turn.needsReview }
 
     /// What marks a turn that waits for review.
-    @MainActor static var reviewColor: Color { Color.hue(red: 0.9, green: 0.75, blue: 0.4) }
 
     /// How it went: running or how it ended, how long, how many tool calls.
     private var standing: some View {
@@ -174,16 +173,16 @@ struct TurnCard: View, Equatable {
             }
             Spacer(minLength: 0)
         }
-        .foregroundStyle(Color.ink(0.5))
+        .foregroundStyle(Color.part(.faintText))
         .lineLimit(1)
     }
 
     static func label(_ turn: Agent.Turn) -> (String, Color) {
         switch turn.end {
-        case nil: ("Working", Agent.State.working.color)
-        case .finished: ("Finished", Color.ink(0.6))
-        case .interrupted: ("Interrupted", Agent.warningColor)
-        case .failed: ("Failed", Agent.State.blocked.color)
+        case nil: ("Working", Color.part(.working))
+        case .finished: ("Finished", Color.part(.secondaryText))
+        case .interrupted: ("Interrupted", Color.part(.warning))
+        case .failed: ("Failed", Color.part(.blocked))
         }
     }
 
@@ -198,7 +197,7 @@ struct TurnCard: View, Equatable {
     private var files: some View {
         let parts = shownParts
         if parts.isEmpty {
-            Text(turn.looked ? "Not in a git repository" : "Looking at changes…").foregroundStyle(Color.ink(0.45))
+            Text(turn.looked ? "Not in a git repository" : "Looking at changes…").foregroundStyle(Color.part(.faintText))
         } else {
             // The repository is named when the turn moved into another one.
             let names = turn.parts.count > 1
@@ -207,7 +206,7 @@ struct TurnCard: View, Equatable {
                     if names {
                         Label((part.root as NSString).lastPathComponent, icon: .branch, size: 14)
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(Color.ink(0.55))
+                            .foregroundStyle(Color.part(.secondaryText))
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .help(PathDisplay.abbreviated(part.root, home: NSHomeDirectory()))
@@ -223,7 +222,7 @@ struct TurnCard: View, Equatable {
     private func partFiles(_ part: Agent.Turn.Part) -> some View {
         if let files = part.files {
             if files.isEmpty {
-                Text("No files changed").foregroundStyle(Color.ink(0.45))
+                Text("No files changed").foregroundStyle(Color.part(.faintText))
             } else {
                 let shown = showsAllFiles || found != nil ? files : Array(files.prefix(Self.shownFiles))
                 ForEach(shown) { file in
@@ -235,12 +234,12 @@ struct TurnCard: View, Equatable {
                         showsAllFiles.toggle()
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(Color.ink(0.55))
+                    .foregroundStyle(Color.part(.secondaryText))
                     .padding(.top, 2)
                 }
             }
         } else {
-            Text("Looking at changes…").foregroundStyle(Color.ink(0.45))
+            Text("Looking at changes…").foregroundStyle(Color.part(.faintText))
         }
     }
 
@@ -257,7 +256,7 @@ struct TurnCard: View, Equatable {
                         showsAllSubagents.toggle()
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(Color.ink(0.55))
+                    .foregroundStyle(Color.part(.secondaryText))
                     .padding(.bottom, 2)
                 }
                 ForEach(shown) { subagent in
@@ -275,18 +274,18 @@ struct TurnCard: View, Equatable {
                 ForEach(failed.suffix(3)) { call in
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         IconView(.dismissCircleFilled, size: 12)
-                            .foregroundStyle(Agent.State.blocked.color)
+                            .foregroundStyle(Color.part(.blocked))
                             .help("Failed command")
                         Text(call.detail ?? call.name)
                             .font(.system(size: 11, design: .monospaced))
                             .lineLimit(1)
                             .truncationMode(.tail)
-                            .foregroundStyle(Color.ink(0.75))
+                            .foregroundStyle(Color.part(.text))
                             .help(call.detail ?? call.name)
                     }
                 }
                 if failed.count > 3 {
-                    Text("\(failed.count - 3) more failed").foregroundStyle(Color.ink(0.45))
+                    Text("\(failed.count - 3) more failed").foregroundStyle(Color.part(.faintText))
                 }
             }
         }
@@ -302,7 +301,7 @@ private struct ReviewMark: View {
 
     var body: some View {
         CornerButton(
-            icon: .checkmarkBold, iconSize: 12, color: reviewed ? DiffColors.added : TurnCard.reviewColor,
+            icon: .checkmarkBold, iconSize: 12, color: reviewed ? Color.part(.added) : Color.part(.review),
             help: reviewed ? "Reviewed: click to mark it not reviewed" : "Mark Reviewed",
             label: reviewed ? "Mark Not Reviewed" : "Mark Reviewed", action: action)
     }
@@ -331,7 +330,7 @@ struct CornerButton: View {
         .buttonBorderShape(.circle)
         .controlSize(.small)
         .frame(width: Self.size, height: Self.size)
-        .background { if isOpaque { Circle().fill(Color(nsColor: ChromeColors.shared.bar)) } }
+        .background { if isOpaque { Circle().fill(Color.part(.tabBar)) } }
         .help(help)
         .accessibilityLabel(label ?? help)
     }
@@ -350,29 +349,29 @@ private struct TurnFileRow: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Text(FoundWords.mark((file.path as NSString).lastPathComponent, found))
-                    .foregroundStyle(Color.ink(0.88))
+                    .foregroundStyle(Color.part(.text))
                     .underline(isHovered)
                     .lineLimit(1)
                     .layoutPriority(1)
                 let folder = (file.path as NSString).deletingLastPathComponent
                 if !folder.isEmpty {
                     Text(FoundWords.mark(folder, found))
-                        .foregroundStyle(Color.ink(0.4))
+                        .foregroundStyle(Color.part(.faintText))
                         .lineLimit(1)
                         .truncationMode(.head)
                 }
                 Spacer(minLength: 4)
                 if let added = file.added, let deleted = file.deleted {
-                    if added > 0 { Text("+\(added)").foregroundStyle(DiffColors.added).fixedSize() }
-                    if deleted > 0 { Text("−\(deleted)").foregroundStyle(DiffColors.deleted).fixedSize() }
+                    if added > 0 { Text("+\(added)").foregroundStyle(Color.part(.added)).fixedSize() }
+                    if deleted > 0 { Text("−\(deleted)").foregroundStyle(Color.part(.deleted)).fixedSize() }
                 } else {
-                    Text(file.isTooLarge == true ? "too large" : "binary").foregroundStyle(Color.ink(0.4)).fixedSize()
+                    Text(file.isTooLarge == true ? "too large" : "binary").foregroundStyle(Color.part(.faintText)).fixedSize()
                 }
             }
             .monospacedDigit()
             .padding(.vertical, 2)
             .padding(.horizontal, 4)
-            .background(RoundedRectangle(cornerRadius: 4).fill(isHovered ? Color.ink(1, opacity: 0.08) : Color.clear))
+            .background(RoundedRectangle(cornerRadius: 4).fill(isHovered ? Color.part(.rowHover) : Color.clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -397,27 +396,27 @@ struct SubagentRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 if isCompact {
                     IconView(.stack, size: 12)
-                        .foregroundStyle(subagent.isRunning ? Agent.State.working.color : Color.ink(0.45))
-                    Text(subagent.title).foregroundStyle(Color.ink(0.88)).underline(isHovered).lineLimit(1).layoutPriority(1)
+                        .foregroundStyle(subagent.isRunning ? Color.part(.working) : Color.part(.faintText))
+                    Text(subagent.title).foregroundStyle(Color.part(.text)).underline(isHovered).lineLimit(1).layoutPriority(1)
                     if let subtitle = subagent.subtitle {
-                        Text(subtitle).foregroundStyle(Color.ink(0.4)).lineLimit(1)
+                        Text(subtitle).foregroundStyle(Color.part(.faintText)).lineLimit(1)
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(subagent.title).foregroundStyle(Color.ink(0.85)).underline(isHovered).lineLimit(2)
+                        Text(subagent.title).foregroundStyle(Color.part(.text)).underline(isHovered).lineLimit(2)
                         if let subtitle = subagent.subtitle {
-                            Text(subtitle).foregroundStyle(Color.ink(0.5)).lineLimit(1)
+                            Text(subtitle).foregroundStyle(Color.part(.faintText)).lineLimit(1)
                         }
                     }
                 }
                 Spacer(minLength: 4)
                 ElapsedTime(since: subagent.started, until: subagent.ended)
-                    .foregroundStyle(Color.ink(0.5))
+                    .foregroundStyle(Color.part(.faintText))
                     .fixedSize()
             }
             .padding(.vertical, 2)
             .padding(.horizontal, isCompact ? 4 : 0)
-            .background(RoundedRectangle(cornerRadius: 4).fill(isHovered && isCompact ? Color.ink(1, opacity: 0.08) : Color.clear))
+            .background(RoundedRectangle(cornerRadius: 4).fill(isHovered && isCompact ? Color.part(.rowHover) : Color.clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -431,9 +430,9 @@ struct SubagentRow: View {
 struct SessionDivider: View {
     var body: some View {
         HStack(spacing: 6) {
-            Rectangle().fill(Color.ink(1, opacity: 0.12)).frame(height: 1)
-            Text("cleared").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.ink(0.4)).fixedSize()
-            Rectangle().fill(Color.ink(1, opacity: 0.12)).frame(height: 1)
+            Rectangle().fill(Color.part(.separator)).frame(height: 1)
+            Text("cleared").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.part(.faintText)).fixedSize()
+            Rectangle().fill(Color.part(.separator)).frame(height: 1)
         }
         .padding(.vertical, 2)
     }

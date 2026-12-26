@@ -4,6 +4,11 @@ import Testing
 import TTYrantKit
 @testable import TTYrantUI
 
+/// Suites that must not run beside each other: one changes the theme of the
+/// whole process, which rightly draws again what the other counts.
+@Suite(.serialized) enum SharedThemeTests {}
+
+extension SharedThemeTests {
 /// The panels' clocks move the elapsed times and nothing else. Serialized,
 /// as the previews built are kept for the whole process.
 @MainActor
@@ -210,4 +215,5 @@ import TTYrantKit
             #expect(try (picture(of: view) != before) == counts)
         }
     }
+}
 }

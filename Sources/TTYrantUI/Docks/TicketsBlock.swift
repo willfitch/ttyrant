@@ -59,7 +59,7 @@ struct TicketsBlock: View {
         let undoes = agent.canUndoClearingTickets
         if !tickets.isEmpty || undoes {
             HStack(spacing: 6) {
-                Text("Before /clear").foregroundStyle(Color.ink(0.4))
+                Text("Before /clear").foregroundStyle(Color.part(.faintText))
                 Spacer(minLength: 0)
                 if undoes {
                     HeadingButton(title: "Undo", icon: .undo, help: "Bring back the tickets just cleared") {
@@ -108,7 +108,7 @@ private struct TicketField: View {
                 .onChange(of: text) { problem = nil }
             if let problem {
                 Text(problem)
-                    .foregroundStyle(Agent.warningColor)
+                    .foregroundStyle(Color.part(.warning))
                     .fixedSize(horizontal: false, vertical: true)
             } else if let takers {
                 TicketTakers(takers: takers, mark: finder.mark)
@@ -150,7 +150,7 @@ struct TicketTakers: View {
             }
         }
         .font(.system(size: 11))
-        .foregroundStyle(Color.ink(0.5))
+        .foregroundStyle(Color.part(.faintText))
         .padding(.leading, 2)
         .textSelection(.disabled)
     }
@@ -190,7 +190,7 @@ private struct MentionedTickets: View {
                 IconView(isOpen ? .chevronDown : .chevronRight, size: 12)
                 Text("\(tickets.count) mentioned").monospacedDigit()
             }
-            .foregroundStyle(Color.ink(isHovered ? 0.85 : 0.5))
+            .foregroundStyle(Color.part(isHovered ? .text : .faintText))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -221,7 +221,7 @@ struct TicketRow: View {
     var body: some View {
         Button(action: show) {
             HStack(spacing: 8) {
-                TicketMark(mark: mark, size: 20).foregroundStyle(Color.ink(0.6))
+                TicketMark(mark: mark, size: 20).foregroundStyle(Color.part(.secondaryText))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(ticket.title)
                         .underline(isHovered)
@@ -287,7 +287,7 @@ struct TicketRow: View {
         .font(.system(size: 11))
         .monospacedDigit()
         .lineLimit(1)
-        .foregroundStyle(Color.ink(0.55))
+        .foregroundStyle(Color.part(.secondaryText))
     }
 
     private func copyKey() {
