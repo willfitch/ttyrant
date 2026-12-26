@@ -7,7 +7,8 @@
 #
 # Each program has to be built for just these architectures, signed by whoever signed the
 # app, under the hardened runtime and without get-task-allow, and it has to answer the
-# app's greeting with the id its manifest gives.
+# app's greeting with the id its manifest gives. Its version, there and in the manifest,
+# has to be the app's.
 set -eu
 
 app=$1
@@ -16,12 +17,16 @@ plugins=$app/Contents/Resources/Plugins
 fail() { echo "$1" >&2; exit 1; }
 team() { codesign -dv "$1" 2>&1 | sed -n 's/^TeamIdentifier=//p'; }
 
+version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+
 count=0
 for folder in "$plugins"/*/; do
     [ -f "$folder/plugin.json" ] || fail "No plugin.json in $folder"
     id=$(plutil -extract id raw -o - "$folder/plugin.json")
     program=$folder$(plutil -extract program raw -o - "$folder/plugin.json")
     [ "$id" = "$(basename "$folder")" ] || fail "$folder holds the plugin $id."
+    own=$(plutil -extract version raw -o - "$folder/plugin.json")
+    [ "$own" = "$version" ] || fail "$id has the version $own, not the app's, $version."
     [ -x "$program" ] || fail "No program at $program"
     [ -f "$folder$(plutil -extract logo raw -o - "$folder/plugin.json")" ] || fail "$id has no icon."
     mark=$(plutil -extract mark raw -o - "$folder/plugin.json" 2>/dev/null) || mark=
@@ -48,10 +53,12 @@ for folder in "$plugins"/*/; do
     # Only what this Mac runs by itself: Rosetta may not be there.
     case " $* " in
     *" $(uname -m) "*)
-        greeting='{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"api":1,"app":"0.0.0","dataFolder":"/tmp"}}'
+        greeting='{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"api":1,"app":"'$version'","dataFolder":"/tmp"}}'
         answer=$(printf '%s\n' "$greeting" | "$program" | head -1)
         [ "$(printf '%s' "$answer" | plutil -extract result.id raw -o - -)" = "$id" ] ||
             fail "$id did not answer the greeting: $answer"
+        [ "$(printf '%s' "$answer" | plutil -extract result.version raw -o - -)" = "$version" ] ||
+            fail "$id did not answer with the app's version, $version: $answer"
         ;;
     esac
     count=$((count + 1))

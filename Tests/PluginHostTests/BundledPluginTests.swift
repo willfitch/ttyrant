@@ -23,9 +23,24 @@ private final class Here {}
             await failure { try await connection.call(unheard) }
                 == .refused(code: PluginMessage.methodNotFoundCode, message: "There is no method \(role)/no-such-method."))
 
-        // The version is in the program too; the two must not drift apart.
-        let source = try String(contentsOf: plugin.folder.appendingPathComponent("main.swift"), encoding: .utf8)
-        #expect(source.contains("id: \"\(id)\", version: \"\(plugin.manifest.version)\""))
+        // The build of the app looks for this one, to put the app's version in its place.
+        #expect(plugin.manifest.version == "0.0.0")
+    }
+
+    /// Its version is the app's, so the program has none of its own.
+    @Test(arguments: BundledPlugins.ids) func answersWithTheVersionOfTheApp(_ id: String) throws {
+        let program = Bundle(for: Here.self).bundleURL.deletingLastPathComponent().appendingPathComponent(id)
+        let greeting = #"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"api":1,"app":"4.5.6","dataFolder":"/tmp"}}"#
+        let input = Pipe(), output = Pipe(), process = Process()
+        process.executableURL = program
+        process.standardInput = input
+        process.standardOutput = output
+        try process.run()
+        try input.fileHandleForWriting.write(contentsOf: Data((greeting + "\n").utf8))
+        try input.fileHandleForWriting.close()
+        let line = try #require(try output.fileHandleForReading.readToEnd())
+        let answer = try #require(PluginMessage(line: line.prefix { $0 != UInt8(ascii: "\n") }))
+        #expect(try answer.result?.decoded(as: PluginIntroduction.self) == .init(api: 1, id: id, version: "4.5.6"))
     }
 
     /// More at once than Swift has threads: asked on those, they never end.

@@ -97,7 +97,7 @@ import Testing
     }
 }
 
-/// What GitHub Issues looks for, by the manifest it ships with.
+/// What GitHub Integration looks for, by the manifest it ships with.
 @Suite(.endsWhenStuck) struct GitHubIssuePatternTests {
     private let matcher: TicketMatcher
 

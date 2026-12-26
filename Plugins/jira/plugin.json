@@ -1,8 +1,8 @@
 {
   "id": "jira",
-  "name": "Jira",
-  "version": "1.0.0",
-  "description": "Finds the Jira Cloud tickets your agents work on.",
+  "name": "Jira Integration",
+  "version": "0.0.0",
+  "description": "Integrates Jira Cloud with TTYrant. It brings the work you track there together with your agents and terminals, so that you can follow it without leaving the app.",
   "maker": "TTYrant",
   "logo": "logo.png",
   "mark": "mark.svg",
