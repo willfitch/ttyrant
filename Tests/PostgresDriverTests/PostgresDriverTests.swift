@@ -1694,6 +1694,26 @@ struct PostgresDriverTests {
         await connection.close()
     }
 
+    /// A temporary function is its session's alone, and goes when that ends.
+    @Test func theCatalogLeavesOutTemporaryRoutines() async throws {
+        let other = try await freshDatabase("temporary_routines")
+        _ = try await other.run(
+            """
+            create function pg_temp.passing(x int) returns int language sql as 'select x';
+            create function public.lasting(x int) returns int language sql as 'select x'
+            """, rowLimit: 1)
+        var settings = try #require(TestServer.shared).settings
+        settings["dbname"] = "temporary_routines"
+        let connection = try await driver.connect(settings)
+        for reader in [connection, other] {
+            let routines = try await reader.catalog().flatMap(\.children).filter { $0.signature != nil }
+            #expect(routines.map(\.name) == ["lasting"])
+            #expect(routines.first?.parameters?.map(\.name) == ["x"])
+        }
+        await connection.close()
+        await other.close()
+    }
+
     /// Reading leaves the session, and the transaction it is in, alone.
     @Test func readingADefinitionLeavesTheSessionAsItWas() async throws {
         let connection = try await freshDatabase("ddl_session")
