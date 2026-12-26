@@ -1,11 +1,25 @@
-# shiki-swift, vendored
+# shiki-swift, our fork
 
-This is `Sources/ShikiCore` and `Sources/COniguruma` from
+This began as `Sources/ShikiCore` and `Sources/COniguruma` of
 https://github.com/fayazara/shiki-swift at tag `0.1.2` (commit
 `05563c884a83611bfb838a1c90550a1e8e576600`), under its MIT license (`LICENSE`).
-It reads a text with a TextMate grammar. It is copied here, and not a package
-the build fetches, because it is young, has one author, and holds a copy of
-Oniguruma, whose upstream has ended: what the app builds is what is reviewed here.
+It reads a text with a TextMate grammar.
+
+## Whose it is
+
+Since 2026-12-26 the Swift here is ours to change, and no longer follows
+shiki-swift: it is not updated from there. Its upstream is young and has one
+author, and what was found wrong with it (below) is better put right in it
+than guarded against from outside.
+
+- **`ShikiCore` is changed where that makes it right.** What it should do is
+  what `vscode-textmate` does, which it is a port of: compare with that, not
+  with shiki-swift. A fix from shiki-swift is read and brought over by hand,
+  if it is wanted.
+- **`COniguruma` is not changed, ever.** It stays the Oniguruma that VS Code
+  uses, byte for byte, so that a pattern finds here what it finds there.
+- **The license texts stay**, with their copyright lines: the MIT license asks
+  that of every copy, changed or not.
 
 Only the `GrammarSyntax` target may import `ShikiCore`, so that it can be replaced.
 
@@ -20,7 +34,7 @@ Only the `GrammarSyntax` target may import `ShikiCore`, so that it can be replac
   `vscode-oniguruma` 1.7.0 (MIT, `LICENSES/vscode-oniguruma.txt`). Upstream's
   last release was after 6.9.8; this is the one VS Code uses.
 
-## What differs from upstream
+## What differs from shiki-swift 0.1.2
 
 - `Package.swift` is our own: those two targets, for macOS. Upstream's other
   libraries (`Shiki` with its grammars and themes, `ShikiUI`, `ShikiDiffs`), its
@@ -30,9 +44,9 @@ Only the `GrammarSyntax` target may import `ShikiCore`, so that it can be replac
   `TextMateGrammar.swift`: what a capture found is read again with the
   capture's patterns at most 32 deep, and not at all once the line's time
   limit is up. Upstream does it without end. Past either, the text keeps the
-  scopes around it. `Tests/GrammarSyntaxTests` has the grammars this is for;
-  bring the change along when the library is updated, or those tests end the
-  test run.
+  scopes around it. `Tests/GrammarSyntaxTests` has the grammars this is for.
+
+Add to this list with each change, so that it says what is ours.
 
 ## What to know before using more of it
 
