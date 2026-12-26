@@ -130,21 +130,21 @@ struct DiffPanelView: View {
             if let subject = model.subject {
                 Text((subject.file.path as NSString).lastPathComponent)
                     .font(font.weight(.semibold))
-                    .foregroundStyle(Color.ink(0.88))
+                    .foregroundStyle(Color.part(.text))
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .layoutPriority(1)
                     .help(subject.file.path)
                 Text(subject.staged ? "Staged" : "Working tree")
                     .font(font)
-                    .foregroundStyle(Color.ink(0.5))
+                    .foregroundStyle(Color.part(.faintText))
                     .lineLimit(1)
                 if let diff = model.diff {
                     if diff.added > 0 {
-                        Text("+\(diff.added)").foregroundStyle(DiffColors.added).fixedSize()
+                        Text("+\(diff.added)").foregroundStyle(Color.part(.added)).fixedSize()
                     }
                     if diff.deleted > 0 {
-                        Text("−\(diff.deleted)").foregroundStyle(DiffColors.deleted).fixedSize()
+                        Text("−\(diff.deleted)").foregroundStyle(Color.part(.deleted)).fixedSize()
                     }
                 }
                 Spacer(minLength: 4)
@@ -155,7 +155,7 @@ struct DiffPanelView: View {
             } else {
                 Text("Diff")
                     .font(font.weight(.semibold))
-                    .foregroundStyle(Color.ink(0.88))
+                    .foregroundStyle(Color.part(.text))
                 Spacer()
             }
             PanelHeaderButton(icon: .subtract, help: "Hide", action: model.onHide)
@@ -171,7 +171,7 @@ struct DiffPanelView: View {
         Text(text)
             .font(font)
             .multilineTextAlignment(.center)
-            .foregroundStyle(Color.ink(0.5))
+            .foregroundStyle(Color.part(.faintText))
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -200,13 +200,8 @@ struct DiffPanelView: View {
     }
 }
 
-enum DiffColors {
-    @MainActor static var added: Color { Color.hue(red: 0.55, green: 0.76, blue: 0.56) }
-    @MainActor static var deleted: Color { Color.hue(red: 0.86, green: 0.50, blue: 0.50) }
-    @MainActor static var hunk: Color { Color.hue(red: 0.55, green: 0.70, blue: 0.90) }
-}
-
 struct DiffLineRow: View {
+    @Environment(\.surface) private var surface
     let line: GitDiff.Line
     /// Nil draws the text plain, in one color.
     let tokens: [CodeToken]?
@@ -235,8 +230,8 @@ struct DiffLineRow: View {
 
     private var tint: Color {
         switch line.kind {
-        case .added: DiffColors.added
-        case .deleted: DiffColors.deleted
+        case .added: Color.part(.added, on: surface)
+        case .deleted: Color.part(.deleted, on: surface)
         default: .clear
         }
     }
@@ -272,17 +267,17 @@ struct DiffLineRow: View {
         switch line.kind {
         case .hunk:
             Text(line.text)
-                .foregroundStyle(DiffColors.hunk)
+                .foregroundStyle(Color.part(.hunk, on: surface))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(DiffColors.hunk.opacity(0.10))
+                .background(Color.part(.hunk, on: surface).opacity(0.10))
         case .note:
             Text(line.text)
                 .italic()
-                .foregroundStyle(Color.ink(0.5))
+                .foregroundStyle(Color.part(.faintText, on: surface))
                 .padding(.horizontal, Self.notePadding)
                 .padding(.vertical, 3)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -298,13 +293,13 @@ struct DiffLineRow: View {
                 // By default a long line wraps: the dock is narrow, and
                 // scrolling sideways to read one line hides the rest.
                 Text(FoundWords.mark(code, found, current: isCurrent))
-                    .foregroundStyle(Color.ink(line.kind == .context ? 0.7 : 0.9))
+                    .foregroundStyle(Color.part(line.kind == .context ? .secondaryText : .text, on: surface))
                     .lineLimit(wraps ? nil : 1)
                     .fixedSize(horizontal: !wraps, vertical: true)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .foregroundStyle(Color.ink(0.4))
+            .foregroundStyle(Color.part(.faintText, on: surface))
             .padding(.leading, Self.leading)
             .padding(.trailing, Self.trailing)
             .padding(.vertical, 1)

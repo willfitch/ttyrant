@@ -318,7 +318,15 @@ final class PaddedView: NSView {
     /// fills the whole view, behind the terminal too. A see-through one
     /// goes around the terminal only: under it, it would show twice over.
     var edgeColor = NSColor.black {
-        didSet { paintEdge() }
+        didSet {
+            paintEdge()
+            // System parts in the pane, such as buttons and secondary text, go
+            // by what they are drawn on and not by the window's panels.
+            let isLight = edgeColor.hex.flatMap(RGB.init(hex:))?.isLight ?? false
+            appearance = NSAppearance(named: isLight ? .aqua : .darkAqua)
+            focusRing.strokeColor = NSColor.part(.keyboardOutline, on: .center).cgColor
+            chip?.paintChrome()
+        }
     }
 
     private let edge = CAShapeLayer()
@@ -400,7 +408,7 @@ final class PaddedView: NSView {
         edge.actions = ["path": NSNull(), "fillColor": NSNull()]
         layer?.addSublayer(edge)
         focusRing.fillColor = nil
-        focusRing.strokeColor = NSColor.controlAccentColor.cgColor
+        focusRing.strokeColor = NSColor.part(.keyboardOutline, on: .center).cgColor
         focusRing.lineWidth = 1.5
         focusRing.isHidden = true
         // Over the terminal's own layer, whatever order they were added in.
@@ -413,7 +421,7 @@ final class PaddedView: NSView {
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         // The accent color is the user's to change while the app runs.
-        focusRing.strokeColor = NSColor.controlAccentColor.cgColor
+        focusRing.strokeColor = NSColor.part(.keyboardOutline, on: .center).cgColor
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }

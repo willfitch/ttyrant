@@ -5,7 +5,8 @@ import Foundation
 /// named by its id. A built-in theme's file holds only what was changed; any
 /// other must have both halves.
 ///
-/// `{"name": "Sea", "dark": {"foreground": "#d2d4da", "background": "#17191d", "ansi": [16 colors], "cursor": "#ff9f0a", "selection": "#334455", "panelBackground": "#101214", "appBorder": "#35373a", "usageColors": [3 colors]}, "light": {...}, "backgroundOpacity": 0.9, "backgroundBlur": true, "font": {"family": "Menlo", "size": 13, "bold": false}, "cursor": {"shape": "bar", "blink": false}}`
+/// `{"name": "Sea", "dark": {"foreground": "#d2d4da", "background": "#17191d", "ansi": [16 colors], "cursor": "#ff9f0a", "selection": "#334455", "panelBackground": "#101214", "appBorder": "#35373a", "usageColors": [3 colors], "agents": {"blocked": "#ff5555"}}, "light": {...}, "backgroundOpacity": 0.9, "backgroundBlur": true, "font": {"family": "Menlo", "size": 13, "bold": false}, "cursor": {"shape": "bar", "blink": false}}`
+/// The colors of the parts of the app are in five groups: see `ThemePart`.
 public struct ThemeLibrary: Equatable, Sendable {
     public private(set) var themes = Theme.builtIns
     /// What is wrong with each file that was not used, or cannot be saved
@@ -143,6 +144,7 @@ extension Theme {
                     panelBackground: entries["panelBackground"] == nil ? nil : colors.panelBackground,
                     appBorder: entries["appBorder"] == nil ? nil : colors.appBorder)
                 whole.usage = colors.usage
+                whole.parts = colors.parts
                 return whole
             }
             let (dark, light) = (half("dark"), half("light"))
@@ -279,8 +281,8 @@ extension Theme.Colors {
     private static let optional: [(String, WritableKeyPath<Self, String?> & Sendable)] = [("cursor", \.cursor), ("selection", \.selection)]
 
     mutating func change(by entries: [String: Any], at half: String, problems: inout [String]) {
-        func color(_ name: String) -> String? {
-            guard let value = entries[name] else { return nil }
+        func color(_ name: String) -> String? { entries[name].flatMap { color($0, named: name) } }
+        func color(_ value: Any, named name: String) -> String? {
             guard let rgb = (value as? String).flatMap(RGB.init(hex:)) else {
                 problems.append("\(half).\(name) must be a color such as \"#1e1e1e\".")
                 return nil
@@ -289,6 +291,16 @@ extension Theme.Colors {
         }
         for (name, path) in Self.named { if let color = color(name) { self[keyPath: path] = color } }
         for (name, path) in Self.optional { if let color = color(name) { self[keyPath: path] = color } }
+        for group in ThemePart.groups {
+            guard let entry = entries[group] else { continue }
+            guard let own = entry as? [String: Any] else {
+                problems.append("\(half).\(group) must be an object with colors.")
+                continue
+            }
+            for part in ThemePart.allCases where part.group == group {
+                if let value = own[part.key], let color = color(value, named: part.rawValue) { parts[part] = color }
+            }
+        }
         if let usage = entries["usageColors"] {
             let stops = (usage as? [String])?.compactMap(RGB.init(hex:))
             if let stops, stops.count == 3, (usage as? [Any])?.count == 3 {
@@ -316,6 +328,13 @@ extension Theme.Colors {
         for (name, path) in Self.optional where shipped?[keyPath: path] != self[keyPath: path] { entries[name] = self[keyPath: path] }
         if shipped?.palette != palette { entries["ansi"] = palette }
         if shipped?.usage != usage { entries["usageColors"] = usageHexes }
+        for group in ThemePart.groups {
+            var own: [String: String] = [:]
+            for part in ThemePart.allCases where part.group == group && shipped?.parts[part] != parts[part] {
+                own[part.key] = parts[part]
+            }
+            if !own.isEmpty { entries[group] = own }
+        }
         return entries
     }
 }

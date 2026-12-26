@@ -371,7 +371,7 @@ private struct Chevron: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Color.ink(0.55))
+        .foregroundStyle(Color.part(.secondaryText))
         .opacity(row.canOpen ? 1 : 0)
         .disabled(!row.canOpen)
         .help(row.isOpen ? "Collapse" : "Expand")
@@ -398,7 +398,7 @@ private extension View {
 
 /// A row's fill: selected, under the pointer, or nothing.
 @MainActor private func rowFill(selected: Bool, hovered: Bool) -> Color {
-    selected ? Color.accentColor.opacity(0.35) : Color(nsColor: hovered ? ChromeColors.shared.raised : .clear)
+    selected ? Color.part(.selectedRow) : (hovered ? Color.part(.rowHover) : .clear)
 }
 
 struct ConnectionsPanelView: View {
@@ -417,7 +417,7 @@ struct ConnectionsPanelView: View {
             HStack {
                 Text("Connections")
                     .font(Font(model.font as CTFont).weight(.semibold))
-                    .foregroundStyle(Color.ink(0.88))
+                    .foregroundStyle(Color.part(.text))
                 Spacer()
                 PanelHeaderButton(icon: .add, help: "New Connection", action: model.onNew)
                 PanelHeaderButton(icon: .subtract, help: "Hide", action: model.onHide)
@@ -429,7 +429,7 @@ struct ConnectionsPanelView: View {
             if model.store.saved.connections.isEmpty {
                 VStack(spacing: 10) {
                     Text("No saved connections")
-                        .foregroundStyle(Color.ink(0.55))
+                        .foregroundStyle(Color.part(.secondaryText))
                     Button("New Connection…", action: model.onNew)
                 }
                 .font(Font(model.font as CTFont))
@@ -522,7 +522,7 @@ private struct TreeRowView: View {
             }
         case .nothing:
             Text("Nothing here")
-                .foregroundStyle(Color.ink(0.5))
+                .foregroundStyle(Color.part(.faintText))
                 .padding(.leading, indent(row.depth))
                 .frame(minHeight: 22)
         }
@@ -552,7 +552,7 @@ private struct ConnectionRow: View {
                 Spacer(minLength: 4)
                 if driver == nil {
                     Text("unavailable")
-                        .foregroundStyle(Color.ink(0.5))
+                        .foregroundStyle(Color.part(.faintText))
                         .help("This build of TTYrant has no driver for “\(connection.driver)”.")
                 }
             }
@@ -564,11 +564,11 @@ private struct ConnectionRow: View {
                     IconView(.compose)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.ink(0.72))
+                .foregroundStyle(Color.part(.text))
                 .help("New Query Tab")
             }
         }
-        .foregroundStyle(Color.ink(model.selected == connection.id ? 0.95 : 0.8))
+        .foregroundStyle(Color.part(.text))
         .padding(.horizontal, 6)
         .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 6).fill(rowFill(selected: model.selected == connection.id, hovered: isHovered)))
@@ -633,7 +633,7 @@ private struct DatabaseRow: View {
                 Text(database)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .foregroundStyle(Color.ink(model.selected == path ? 0.97 : 0.8))
+                    .foregroundStyle(Color.part(.text))
                 Spacer(minLength: 4)
             }
             .opens(row, in: model)
@@ -644,7 +644,7 @@ private struct DatabaseRow: View {
                     IconView(.compose)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.ink(0.72))
+                .foregroundStyle(Color.part(.text))
                 .help("New Query Tab on \(database)")
             }
         }
@@ -667,7 +667,7 @@ private struct LoadingRow: View {
     var body: some View {
         HStack(spacing: 6) {
             ProgressView().controlSize(.mini)
-            Text(text).foregroundStyle(Color.ink(0.55))
+            Text(text).foregroundStyle(Color.part(.secondaryText))
         }
         .padding(.leading, indent(depth))
         .frame(minHeight: 22)
@@ -683,7 +683,7 @@ private struct FailureRow<Buttons: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(message)
-                .foregroundStyle(Color.hue(red: 1, green: 0.45, blue: 0.4))
+                .foregroundStyle(Color.part(.failure))
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
             HStack { buttons }
@@ -710,7 +710,7 @@ private struct TreeRow: ViewModifier {
             if let onNewQuery, isHovered {
                 Button(action: onNewQuery) { IconView(.compose) }
                     .buttonStyle(.plain)
-                    .foregroundStyle(Color.ink(0.72))
+                    .foregroundStyle(Color.part(.text))
                     .help("New Query Tab")
             }
         }
@@ -733,7 +733,7 @@ private struct RowTitle: View {
         Text(text)
             .lineLimit(1)
             .truncationMode(.tail)
-            .foregroundStyle(Color.ink(isSelected ? 0.97 : 0.8))
+            .foregroundStyle(Color.part(.text))
     }
 }
 
@@ -850,7 +850,7 @@ private struct RenameBox: View {
             .id(renaming.id)
             .padding(.horizontal, 2)
             .background(RoundedRectangle(cornerRadius: 3).fill(Color(nsColor: .textBackgroundColor)))
-            .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.accentColor))
+            .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.part(.accent)))
     }
 }
 
@@ -945,7 +945,7 @@ private struct CatalogRow: View {
                         Text(note)
                             .lineLimit(1)
                             .truncationMode(.tail)
-                            .foregroundStyle(Color.ink(0.5))
+                            .foregroundStyle(Color.part(.faintText))
                     }
                     Spacer(minLength: 0)
                 }
@@ -985,11 +985,11 @@ enum Lamp: Equatable {
 
     @MainActor var color: NSColor {
         switch self {
-        case .off: NSColor.ink(0.45, alpha: 1)
-        case .busy: .systemYellow
-        case .on: .systemGreen
-        case .failed: .systemRed
-        case .unavailable: NSColor.ink(0.3, alpha: 1)
+        case .off: NSColor.part(.faintText)
+        case .busy: .part(.warning)
+        case .on: .part(.success)
+        case .failed: .part(.failure)
+        case .unavailable: NSColor.part(.faintText)
         }
     }
 }

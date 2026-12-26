@@ -104,10 +104,6 @@ final class TabBarView: NSView {
     private static let fadeWidth: CGFloat = 24
     /// How near an edge a dragged tab scrolls the bar.
     private static let autoScrollZone: CGFloat = 36
-    /// The color of whatever says an agent's finished turn is unread.
-    static let attentionColor = NSColor(calibratedRed: 0.95, green: 0.68, blue: 0.26, alpha: 1)
-    /// The color of whatever says an agent is blocked on the user.
-    static let blockedColor = NSColor(calibratedRed: 0.93, green: 0.36, blue: 0.34, alpha: 1)
     static let stripHeight: CGFloat = 5
     /// The gap between the top of the window and the top of a tab.
     static let topGap: CGFloat = 5
@@ -134,9 +130,10 @@ final class TabBarView: NSView {
     /// The font of the tab titles.
     /// Repaints the bar in the window's colors, which follow the theme.
     func paintChrome() {
-        layer?.backgroundColor = ChromeColors.shared.bar.cgColor
+        layer?.backgroundColor = NSColor.part(.tabBar).cgColor
         strip.layer?.backgroundColor = ChromeColors.shared.border.cgColor
-        addButton.contentTintColor = NSColor.ink(0.62, alpha: 1)
+        dropIndicator.layer?.backgroundColor = NSColor.part(.accent).cgColor
+        addButton.contentTintColor = NSColor.part(.secondaryText)
         // Their text turns over with a light theme.
         views.values.forEach { $0.refresh() }
         leadingFade.needsDisplay = true
@@ -192,7 +189,7 @@ final class TabBarView: NSView {
 
         addButton.isBordered = false
         addButton.toolTip = "New Tab"
-        addButton.contentTintColor = NSColor.ink(0.62, alpha: 1)
+        addButton.contentTintColor = NSColor.part(.secondaryText)
         addButton.target = self
         addButton.action = #selector(addTab)
         addSubview(addButton)
@@ -211,7 +208,7 @@ final class TabBarView: NSView {
         addSubview(trailingFade)
 
         dropIndicator.wantsLayer = true
-        dropIndicator.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+        dropIndicator.layer?.backgroundColor = NSColor.part(.accent).cgColor
         dropIndicator.isHidden = true
         clip.addSubview(dropIndicator)
 
@@ -740,12 +737,12 @@ private final class TabItemView: NSView {
     func refresh() {
         // A tab that is not selected has no shape of its own: it is part of
         // the bar, and the pointer only brightens its text.
-        let white: CGFloat = isSelected ? 0.93 : isHovered ? 0.82 : 0.62
+        let part: ThemePart = isSelected || isHovered ? .text : .secondaryText
         // The selected tab is one shape with the app's border.
-        let ink = { (white: CGFloat) in self.isSelected ? NSColor.inkOnBorder(white) : NSColor.ink(white) }
-        label.textColor = ink(white)
-        icon.contentTintColor = ink(white)
-        closeButton.contentTintColor = ink(isSelected || isHovered ? 0.8 : 0.55)
+        let color = NSColor.part(part, on: isSelected ? .border : .panel)
+        label.textColor = color
+        icon.contentTintColor = color
+        closeButton.contentTintColor = color
         needsDisplay = true
     }
 
@@ -793,7 +790,7 @@ private final class TabItemView: NSView {
                 NSBezierPath(roundedRect: line, xRadius: 1, yRadius: 1).fill()
             }
         } else if showsSeparator {
-            NSColor.ink(0.3, alpha: 1).setFill()
+            NSColor.part(.faintText).setFill()
             NSRect(x: bounds.width - 0.5, y: 8, width: 1, height: top - 16).fill()
         }
     }
@@ -851,7 +848,7 @@ private final class EdgeFadeView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func draw(_ dirtyRect: NSRect) {
-        let bar = ChromeColors.shared.bar
+        let bar = NSColor.part(.tabBar)
         let gradient = NSGradient(starting: bar, ending: bar.withAlphaComponent(0))
         gradient?.draw(in: bounds, angle: edge == .minX ? 0 : 180)
     }
@@ -861,8 +858,8 @@ extension CommandOutcome {
     /// The color of the dot that shows it on a tab.
     @MainActor var color: NSColor {
         switch self {
-        case .succeeded: StatusBarView.succeededColor
-        case .failed: TabBarView.blockedColor
+        case .succeeded: .part(.success)
+        case .failed: .part(.failure)
         }
     }
 }
@@ -871,8 +868,8 @@ extension Attention {
     /// The color of the dot, border or badge that shows it.
     @MainActor var color: NSColor {
         switch self {
-        case .unread: TabBarView.attentionColor
-        case .blocked: TabBarView.blockedColor
+        case .unread: .part(.unread)
+        case .blocked: .part(.blocked)
         }
     }
 }

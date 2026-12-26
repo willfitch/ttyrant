@@ -19,7 +19,7 @@ struct GitHubNote: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(Self.text(standing, canSignIn: signIn != nil, hasPulls: hasPulls))
-                    .foregroundStyle(Color.ink(0.6))
+                    .foregroundStyle(Color.part(.secondaryText))
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 PanelHeaderButton(icon: .dismiss, help: "Dismiss", action: dismiss)
@@ -32,13 +32,13 @@ struct GitHubNote: View {
             if let command = standing.remedy {
                 if signIn != nil {
                     Text(standing == .missing ? "Or install the GitHub CLI:" : "Or sign in to the GitHub CLI:")
-                        .foregroundStyle(Color.ink(0.6))
+                        .foregroundStyle(Color.part(.secondaryText))
                 }
                 HStack(spacing: 8) {
                     CopyableCommand(command: command)
                     Button(isChecking ? "Checking…" : "Check Again", action: check)
                         .buttonStyle(.plain)
-                        .foregroundStyle(Color.ink(0.6))
+                        .foregroundStyle(Color.part(.secondaryText))
                         .disabled(isChecking)
                         .help("Look for the GitHub CLI again")
                 }
@@ -66,7 +66,7 @@ struct AccessNote: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(message)
-                    .foregroundStyle(Color.ink(0.6))
+                    .foregroundStyle(Color.part(.secondaryText))
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 PanelHeaderButton(icon: .dismiss, help: "Dismiss", action: dismiss)

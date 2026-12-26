@@ -16,9 +16,9 @@ struct EditorBar: View {
             IconView(icon, size: 14).opacity(0.55)
             Text(title).fontWeight(.semibold)
             if let note { Text(note).opacity(0.55).truncationMode(.middle) }
-            if isUnsaved { Text("Not saved").foregroundStyle(.orange) }
-            if added > 0 { Text("+\(added)").foregroundStyle(DiffColors.added) }
-            if deleted > 0 { Text("−\(deleted)").foregroundStyle(DiffColors.deleted) }
+            if isUnsaved { Text("Not saved").foregroundStyle(Color.part(.warning, on: .center)) }
+            if added > 0 { Text("+\(added)").foregroundStyle(Color.part(.added, on: .center)) }
+            if deleted > 0 { Text("−\(deleted)").foregroundStyle(Color.part(.deleted, on: .center)) }
             Spacer(minLength: 0)
         }
         .monospacedDigit()

@@ -672,6 +672,7 @@ struct RoutineChanges: View {
                         colors: colors, numberWidth: CGFloat(max(2, String(largest).count)) * digit + 4, wraps: true)
                 }
             }
+            .environment(\.surface, .center)
             .font(Font(codeFont as CTFont))
             .padding(.bottom, 10)
         }

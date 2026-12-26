@@ -348,7 +348,7 @@ struct SubagentView: View {
                                 activity == nil
                                     ? "Its transcript cannot be read\(subagent.isRunning ? " yet" : ""). Shown is what its hooks reported: its tool calls and times, with no tokens."
                                     : "Its transcript has no token counts\(subagent.isRunning ? " yet" : "").")
-                                .foregroundStyle(Color.ink(0.5))
+                                .foregroundStyle(Color.part(.faintText, on: .center))
                                 .padding(.top, Self.sectionSpacing)
                         }
                         if let prompt = activity?.prompt {
@@ -381,6 +381,7 @@ struct SubagentView: View {
         }
         .font(font)
         .background(model.background)
+        .environment(\.surface, .center)
     }
 
     private static let sectionSpacing: CGFloat = 18
@@ -388,7 +389,7 @@ struct SubagentView: View {
     /// What sets off the place Find is at from the others it marked.
     private func mark(_ place: SubagentModel.Place) -> some View {
         RoundedRectangle(cornerRadius: 4)
-            .fill(model.current == place ? Color.accentColor.opacity(0.16) : Color.clear)
+            .fill(model.current == place ? Color.part(.accent, on: .center).opacity(0.16) : Color.clear)
             .padding(.horizontal, -4)
             .padding(.vertical, -2)
     }
@@ -396,7 +397,7 @@ struct SubagentView: View {
     private func caption(_ text: String) -> some View {
         Text(text.uppercased())
             .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(Color.ink(0.45))
+            .foregroundStyle(Color.part(.faintText, on: .center))
     }
 
     private func section(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
@@ -414,11 +415,11 @@ struct SubagentView: View {
             caption("Subagent · \(model.agentTitle)")
             Text(subagent.title)
                 .font(Font(NSFont.systemFont(ofSize: model.font.pointSize + 2, weight: .medium) as CTFont))
-                .foregroundStyle(Color.ink(0.95))
+                .foregroundStyle(Color.part(.text, on: .center))
                 .textSelection(.enabled)
             HStack(spacing: 6) {
                 Text(subagent.isRunning ? "Running" : "Done")
-                    .foregroundStyle(subagent.isRunning ? Agent.State.working.color : Color.ink(0.6))
+                    .foregroundStyle(subagent.isRunning ? Color.part(.working, on: .center) : Color.part(.secondaryText, on: .center))
                 ElapsedTime(since: subagent.started, until: subagent.ended)
                 if let subtitle = subagent.subtitle {
                     Text("·")
@@ -430,7 +431,7 @@ struct SubagentView: View {
                     Text(count == 1 ? "1 tool call" : "\(count) tool calls").monospacedDigit()
                 }
             }
-            .foregroundStyle(Color.ink(0.5))
+            .foregroundStyle(Color.part(.faintText, on: .center))
         }
     }
 
@@ -448,9 +449,9 @@ struct SubagentView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(count.formatted())
                         .font(Font(NSFont.monospacedDigitSystemFont(ofSize: model.font.pointSize + 2, weight: .medium) as CTFont))
-                        .foregroundStyle(Color.ink(0.92))
+                        .foregroundStyle(Color.part(.text, on: .center))
                         .textSelection(.enabled)
-                    Text(name).foregroundStyle(Color.ink(0.5))
+                    Text(name).foregroundStyle(Color.part(.faintText, on: .center))
                 }
                 .fixedSize()
                 .help(help)
@@ -465,13 +466,13 @@ struct SubagentView: View {
         Text(FoundWords.mark(prompt, query))
             .lineLimit(isLong && !showsWholePrompt && query == nil ? Self.promptLines : nil)
             .lineSpacing(4)
-            .foregroundStyle(Color.ink(0.85))
+            .foregroundStyle(Color.part(.text, on: .center))
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
         if isLong, query == nil {
             Button(showsWholePrompt ? "Show less" : "Show all") { showsWholePrompt.toggle() }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.ink(0.55))
+                .foregroundStyle(Color.part(.secondaryText, on: .center))
         }
     }
 
@@ -492,7 +493,7 @@ struct SubagentView: View {
             }
         } else if model.hasLooked {
             Text(subagent.isRunning ? "No tool calls yet." : "It made no tool calls.")
-                .foregroundStyle(Color.ink(0.5))
+                .foregroundStyle(Color.part(.faintText, on: .center))
                 .padding(.top, Self.sectionSpacing)
         }
     }
@@ -509,19 +510,19 @@ private struct SubagentCallRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(call.date.map { $0.formatted(date: .omitted, time: .standard) } ?? "")
-                .foregroundStyle(Color.ink(0.4))
+                .foregroundStyle(Color.part(.faintText, on: .center))
                 .frame(width: width, alignment: .leading)
             if call.failed {
                 IconView(.dismissCircleFilled, size: 12)
-                    .foregroundStyle(Agent.State.blocked.color)
+                    .foregroundStyle(Color.part(.blocked, on: .center))
                     .help("Failed")
             }
             Text(FoundWords.mark(call.name, found))
-                .foregroundStyle(call.failed ? Agent.State.blocked.color : Color.ink(0.9))
+                .foregroundStyle(call.failed ? Color.part(.blocked, on: .center) : Color.part(.text, on: .center))
                 .fixedSize()
             if let detail = call.detail {
                 Text(FoundWords.mark(detail, found))
-                    .foregroundStyle(Color.ink(0.6))
+                    .foregroundStyle(Color.part(.secondaryText, on: .center))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .help(detail)
@@ -550,9 +551,9 @@ struct CopyButton: View {
             copied = true
         } label: {
             IconView(copied ? .checkmark : .copy, size: 13)
-                .foregroundStyle(copied ? DiffColors.added : Color.ink(isHovered ? 0.95 : 0.5))
+                .foregroundStyle(copied ? Color.part(.added, on: .center) : Color.part(isHovered ? .text : .faintText, on: .center))
                 .frame(width: 20, height: 18)
-                .background(RoundedRectangle(cornerRadius: 4).fill(Color.ink(1, opacity: isHovered ? 0.1 : 0)))
+                .background(RoundedRectangle(cornerRadius: 4).fill(Color.part(.text, on: .center).opacity(isHovered ? 0.1 : 0)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

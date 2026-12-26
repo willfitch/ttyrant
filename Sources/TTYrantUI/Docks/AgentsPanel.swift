@@ -321,7 +321,7 @@ struct AgentsPanelView: View {
             HStack {
                 Text("Agents")
                     .font(font.weight(.semibold))
-                    .foregroundStyle(Color.ink(0.88))
+                    .foregroundStyle(Color.part(.text))
                 Spacer()
                 PanelHeaderButton(
                     icon: .stack, help: model.groupsByWorkspace ? "Stop Grouping by Workspace" : "Group by Workspace",
@@ -351,7 +351,7 @@ struct AgentsPanelView: View {
                 Text(silent.isEmpty ? "No agents.\nRun claude in a pane." : "No agents.")
                     .font(font)
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(Color.ink(0.5))
+                    .foregroundStyle(Color.part(.faintText))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
@@ -432,7 +432,7 @@ private struct AgentPlacement<Content: View>: View {
             .background {
                 if isMoving {
                     RoundedRectangle(cornerRadius: 6)
-                        .fill(Color(nsColor: ChromeColors.shared.raised))
+                        .fill(Color.part(.rowHover))
                         .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
                 }
             }
@@ -470,12 +470,12 @@ private struct AgentSectionView<Row: View>: View {
     let isFirst: Bool
     @ViewBuilder let row: (Agent) -> Row
 
-    private var tint: Color { section.group?.color.map { Color(nsColor: $0.nsColor) } ?? Color.ink(0.6) }
+    private var tint: Color { section.group?.color.map { Color(nsColor: $0.nsColor) } ?? Color.part(.secondaryText) }
 
     /// Half of the line the title sits in the middle of.
     private var rule: some View {
         Rectangle()
-            .fill(Color.ink(1, opacity: 0.12))
+            .fill(Color.part(.separator))
             .frame(minWidth: 8, maxWidth: .infinity)
             .frame(height: 1)
     }
@@ -486,7 +486,7 @@ private struct AgentSectionView<Row: View>: View {
         let count = section.agents.count
         Text("\(count)")
             .monospacedDigit()
-            .foregroundStyle(Color.ink(0.5))
+            .foregroundStyle(Color.part(.faintText))
             .help(count == 1 ? "1 agent" : "\(count) agents")
             .accessibilityLabel(count == 1 ? "1 agent" : "\(count) agents")
         if let attention = section.agents.compactMap(\.attention).max() {
@@ -534,7 +534,7 @@ private struct AgentSectionView<Row: View>: View {
             HStack(spacing: 5) {
                 IconView(.chevronRight, size: 12)
                     .rotationEffect(.degrees(isFolded ? 0 : 90))
-                    .foregroundStyle(Color.ink(0.5))
+                    .foregroundStyle(Color.part(.faintText))
                 if let icon = WorkspacesPanelModel.icon(named: section.group?.symbol) {
                     IconView(icon, size: 12)
                 }
@@ -563,15 +563,12 @@ extension Agent {
     }
 
     /// The color of its state; a turn that waits on background work has its own.
-    @MainActor var stateColor: Color { isWaitingOnTasks ? Agent.tasksColor : state.color }
+    @MainActor var stateColor: Color { isWaitingOnTasks ? Color.part(.tasks) : state.color }
 
     /// The color its state's label is written in: a quiet one while it works.
     @MainActor var stateTextColor: Color {
-        state == .idle || state == .working ? Color.ink(0.6) : stateColor
+        state == .idle || state == .working ? Color.part(.secondaryText) : stateColor
     }
-
-    /// The color of a turn that waits on its background work.
-    @MainActor static var tasksColor: Color { Color.hue(red: 0.66, green: 0.55, blue: 0.95) }
 
     /// What hovering the state shows: the background work it waits on.
     var stateHelp: String {
@@ -592,10 +589,10 @@ extension Agent.State {
 
     @MainActor var color: Color {
         switch self {
-        case .idle: Color.ink(0.45)
-        case .working: Color.hue(red: 0.36, green: 0.62, blue: 0.95)
-        case .blocked: Color.hue(red: 0.93, green: 0.36, blue: 0.34)
-        case .done: Color.hue(red: 0.42, green: 0.78, blue: 0.48)
+        case .idle: Color.part(.faintText)
+        case .working: Color.part(.working)
+        case .blocked: Color.part(.blocked)
+        case .done: Color.part(.done)
         }
     }
 }
@@ -618,11 +615,6 @@ struct StateDot: View {
     }
 
     private var dot: some View { Circle().fill(color ?? state.color).frame(width: size, height: size) }
-}
-
-extension Agent {
-    /// The color of a warning, such as a context due a /clear.
-    @MainActor static var warningColor: Color { Color.hue(red: 0.95, green: 0.68, blue: 0.26) }
 }
 
 enum AgentTime {
@@ -666,14 +658,14 @@ struct AgentGitLine: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             if git.added > 0 {
-                Text("+\(git.added)").foregroundStyle(Color.hue(red: 0.45, green: 0.78, blue: 0.5)).fixedSize()
+                Text("+\(git.added)").foregroundStyle(Color.part(.added)).fixedSize()
             }
             if git.deleted > 0 {
-                Text("-\(git.deleted)").foregroundStyle(Color.hue(red: 0.93, green: 0.45, blue: 0.43)).fixedSize()
+                Text("-\(git.deleted)").foregroundStyle(Color.part(.deleted)).fixedSize()
             }
         }
         .monospacedDigit()
-        .foregroundStyle(Color.ink(0.5))
+        .foregroundStyle(Color.part(.faintText))
     }
 }
 
@@ -694,7 +686,7 @@ struct ApprovalList: View {
                     Text(approval.line)
                         .lineLimit(lines)
                         .truncationMode(.middle)
-                        .foregroundStyle(Color.ink(0.85))
+                        .foregroundStyle(Color.part(.text))
                     HStack(spacing: 6) {
                         Button("Allow") { answer(approval.id, true) }
                             .buttonStyle(.borderedProminent)
@@ -702,7 +694,7 @@ struct ApprovalList: View {
                             .buttonStyle(.bordered)
                         if more > 0, approval.id == approvals.last?.id {
                             Text("+\(more) more")
-                                .foregroundStyle(Color.ink(0.5))
+                                .foregroundStyle(Color.part(.faintText))
                         }
                     }
                     .controlSize(.small)
@@ -756,7 +748,7 @@ struct ContextMeter: View {
                 Text("Compacted \(compactions)×")
                     .lineLimit(1)
                     .monospacedDigit()
-                    .foregroundStyle(isCompactionDue ? Agent.warningColor : ink(0.5))
+                    .foregroundStyle(isCompactionDue ? Color.part(.warning) : ink(0.5))
                     .font(.system(size: 10, weight: .medium))
                     .help(
                         "Claude compacted this session \(compactions == 1 ? "once" : "\(compactions) times"), "
@@ -797,7 +789,7 @@ struct ContextMeter: View {
                 + "\nA /clear is due at \(threshold)")
     }
 
-    /// A gray as `Color.ink` gives it, for this bar's own theme.
+    /// A gray given as it looks on a dark theme, turned over on a light one.
     private func ink(_ white: Double, opacity: Double = 1) -> Color {
         Color(white: isLight ? 1 - white : white, opacity: opacity)
     }
@@ -815,10 +807,10 @@ struct ClearBadge: View {
     var body: some View {
         Text("/clear")
             .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(.black)
+            .foregroundStyle(Color.over(.warning))
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
-            .background(Capsule().fill(Agent.warningColor))
+            .background(Capsule().fill(Color.part(.warning)))
             .fixedSize()
             .help("A /clear is due: \(due.reason)")
     }
@@ -850,7 +842,7 @@ private struct AgentRow: View {
                     .fontWeight(.medium)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .foregroundStyle(Color.ink(0.92))
+                    .foregroundStyle(Color.part(.text))
                 Spacer(minLength: 4)
                 if let dueClear { ClearBadge(due: dueClear) }
                 // The bar shows it when it is on.
@@ -858,7 +850,7 @@ private struct AgentRow: View {
                     Text("\(Int(percent.rounded()))%")
                         .monospacedDigit()
                         .fixedSize()
-                        .foregroundStyle(dueClear?.threshold != nil ? Agent.warningColor : Color.ink(0.5))
+                        .foregroundStyle(dueClear?.threshold != nil ? Color.part(.warning) : Color.part(.faintText))
                         .help("Context used")
                 }
                 // Says which agent it is, and dances while it works.
@@ -874,13 +866,13 @@ private struct AgentRow: View {
                     .foregroundStyle(agent.stateTextColor)
                     .help(agent.stateHelp)
                 ElapsedTime(since: agent.since)
-                    .foregroundStyle(Color.ink(0.5))
+                    .foregroundStyle(Color.part(.faintText))
                 let toReview = agent.toReview
                 if showsReviewCount, toReview > 0 {
                     Spacer(minLength: 4)
                     Text("\(toReview) to review")
                         .monospacedDigit()
-                        .foregroundStyle(TurnCard.reviewColor)
+                        .foregroundStyle(Color.part(.review))
                         .help("Turns that changed files and are not yet reviewed")
                 }
             }
@@ -907,7 +899,7 @@ private struct AgentRow: View {
                         // Answered in the pane: its choices are Claude's to show.
                         Text(question)
                             .lineLimit(activityLines)
-                            .foregroundStyle(Color.ink(0.85))
+                            .foregroundStyle(Color.part(.text))
                     } else {
                         let lines = agent.denied == nil ? activityLines : activityLines - 1
                         if lines > 0 { preview(lines: lines) }
@@ -915,7 +907,7 @@ private struct AgentRow: View {
                     if let denied = agent.denied, agent.approvals.isEmpty {
                         Text("Denied \(denied)")
                             .lineLimit(1)
-                            .foregroundStyle(Agent.State.blocked.color)
+                            .foregroundStyle(Color.part(.blocked))
                     }
                 }
             }
@@ -928,8 +920,8 @@ private struct AgentRow: View {
             RoundedRectangle(cornerRadius: 6)
                 .fill(
                     isCurrent
-                        ? Color.accentColor.opacity(0.35)
-                        : Color(nsColor: isHovered ? ChromeColors.shared.raised : .clear))
+                        ? Color.part(.activeAgent)
+                        : (isHovered ? Color.part(.rowHover) : Color.clear))
         )
         // Outlined in the badge's color while the panel's badge counts it:
         // red while blocked on the user, orange while a finished turn is
@@ -965,7 +957,7 @@ extension AgentRow {
                 Text(tool)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .foregroundStyle(Color.ink(0.6))
+                    .foregroundStyle(Color.part(.secondaryText))
             }
             if let prompt, tool == nil || lines > 1 {
                 Self.asked(prompt, lines: tool == nil ? lines : lines - 1)
@@ -975,14 +967,14 @@ extension AgentRow {
                 .equatable()
                 .lineLimit(lines)
                 .truncationMode(.tail)
-                .foregroundStyle(Color.ink(0.6))
+                .foregroundStyle(Color.part(.secondaryText))
         case .prompt(let prompt):
             Self.asked(prompt, lines: lines)
         case .tools(let tools):
             Text(tools)
                 .lineLimit(lines)
                 .truncationMode(.tail)
-                .foregroundStyle(Color.ink(0.45))
+                .foregroundStyle(Color.part(.faintText))
         case .nothing:
             EmptyView()
         }
@@ -992,7 +984,7 @@ extension AgentRow {
         Text("› \(prompt)")
             .lineLimit(lines)
             .truncationMode(.tail)
-            .foregroundStyle(Color.ink(0.45))
+            .foregroundStyle(Color.part(.faintText))
     }
 }
 

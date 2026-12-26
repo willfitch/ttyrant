@@ -198,7 +198,7 @@ struct GitPanelView: View {
             HStack {
                 Text("Git")
                     .font(font.weight(.semibold))
-                    .foregroundStyle(Color.ink(0.88))
+                    .foregroundStyle(Color.part(.text))
                 Spacer()
                 if model.isFetching {
                     ProgressView().controlSize(.mini).frame(width: 24, height: 24).help("Fetching…")
@@ -232,7 +232,7 @@ struct GitPanelView: View {
                         }
                         if status.files.isEmpty {
                             Text("Nothing to commit")
-                                .foregroundStyle(Color.ink(0.5))
+                                .foregroundStyle(Color.part(.faintText))
                                 .padding(.horizontal, 8)
                                 .padding(.top, 6)
                         }
@@ -259,7 +259,7 @@ struct GitPanelView: View {
             } else {
                 Text("Not a git repository")
                     .font(font)
-                    .foregroundStyle(Color.ink(0.5))
+                    .foregroundStyle(Color.part(.faintText))
                     .padding(.horizontal, 16)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -314,7 +314,7 @@ extension GitPanelView {
             button()
         }
         .font(font.weight(.semibold))
-        .foregroundStyle(Color.ink(0.5))
+        .foregroundStyle(Color.part(.faintText))
         .padding(.leading, 8)
         .padding(.top, 8)
         .frame(height: 30, alignment: .bottomLeading)
@@ -347,25 +347,25 @@ private struct GitWorktreeRow: View {
             Text(isBusy ? "checking…" : worktree.isPrunable ? "missing" : folder)
                 .lineLimit(1)
                 .truncationMode(.head)
-                .foregroundStyle(Color.ink(0.5))
+                .foregroundStyle(Color.part(.faintText))
             Spacer(minLength: 4)
             if paneCount > 0 {
                 Text("\(paneCount)")
                     .monospacedDigit()
                     .fixedSize()
-                    .foregroundStyle(Color.ink(0.5))
+                    .foregroundStyle(Color.part(.faintText))
                     .help(paneCount == 1 ? "1 pane here" : "\(paneCount) panes here")
             }
         }
-        .foregroundStyle(Color.ink(worktree.isPrunable ? 0.5 : isCurrent ? 0.95 : 0.82))
+        .foregroundStyle(Color.part(worktree.isPrunable ? .faintText : .text))
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 6)
                 .fill(
                     isCurrent
-                        ? Color.accentColor.opacity(0.35)
-                        : Color(nsColor: isHovered ? ChromeColors.shared.raised : .clear))
+                        ? Color.part(.selectedRow)
+                        : (isHovered ? Color.part(.rowHover) : Color.clear))
         )
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
@@ -421,7 +421,7 @@ private struct GitCommitBox: View {
         return Text(problem ?? "Summary \(subject)/\(Appearance.commitSubjectLength)")
             .font(font)
             .monospacedDigit()
-            .foregroundStyle(problem == nil ? Color.ink(0.45) : Agent.warningColor)
+            .foregroundStyle(problem == nil ? Color.part(.faintText) : Color.part(.warning))
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -439,12 +439,12 @@ private struct GitCommitBox: View {
                 .padding(.horizontal, 3)
                 .padding(.vertical, 5)
                 .frame(height: 72)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color.ink(0.11)))
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color.part(.card)))
                 .overlay(alignment: .topLeading) {
                     if model.message.isEmpty {
                         Text("Commit message")
                             .font(font)
-                            .foregroundStyle(Color.ink(0.4))
+                            .foregroundStyle(Color.part(.faintText))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 5)
                             .allowsHitTesting(false)
@@ -474,7 +474,7 @@ private struct GitCommitBox: View {
             Toggle("Amend last commit", isOn: Binding(get: { model.isAmending }, set: { model.onAmend($0) }))
                 .toggleStyle(.checkbox)
                 .font(font)
-                .foregroundStyle(Color.ink(canAmend ? 0.72 : 0.4))
+                .foregroundStyle(Color.part(canAmend ? .text : .faintText))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .disabled(model.isCommitting || (!canAmend && !model.isAmending))
                 .help(canAmend ? "Replace the last commit: new message, plus what is staged" : "The last commit is pushed already, or there is none")
@@ -482,10 +482,10 @@ private struct GitCommitBox: View {
                 Text(title)
                     .font(font.weight(.medium))
                     .frame(maxWidth: .infinity, minHeight: 26)
-                    .foregroundStyle(Color.ink(canCommit ? 0.95 : 0.5))
+                    .foregroundStyle(Color.part(canCommit ? .text : .faintText))
                     .background(
                         RoundedRectangle(cornerRadius: 6)
-                            .fill(canCommit ? Color.accentColor.opacity(0.6) : Color.ink(0.16)))
+                            .fill(canCommit ? Color.part(.accent).opacity(0.6) : Color.part(.card)))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -514,7 +514,7 @@ struct PanelHeaderButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(isOn ? Color.accentColor : Color.ink(0.72))
+        .foregroundStyle(isOn ? Color.part(.accent) : Color.part(.text))
         .help(help)
         .accessibilityLabel(help)
         .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -536,11 +536,11 @@ private struct GitHeadRow: View {
         HStack(spacing: 6) {
             IconView(.branch)
                 .help("Branch")
-                .foregroundStyle(Color.ink(0.6))
+                .foregroundStyle(Color.part(.secondaryText))
             Text(status.headName)
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .foregroundStyle(Color.ink(0.95))
+                .foregroundStyle(Color.part(.text))
             Spacer(minLength: 4)
             if isPushing {
                 ProgressView().controlSize(.mini).help("Pushing…")
@@ -578,7 +578,7 @@ private struct GitHeadRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Color(nsColor: .systemOrange))
+            .foregroundStyle(Color.part(.warning))
             .help("Push the rebased branch over \(upstream), if nobody else has pushed to it")
         } else if let upstream = status.upstream {
             let ahead = status.ahead
@@ -590,7 +590,7 @@ private struct GitHeadRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Color.ink(ahead > 0 ? 0.85 : 0.4))
+            .foregroundStyle(Color.part(ahead > 0 ? .text : .faintText))
             .disabled(ahead == 0)
             .help(ahead > 0 ? "Push \(ahead) to \(upstream)" : "Nothing to push to \(upstream)")
             .accessibilityLabel(ahead > 0 ? "Push \(ahead) to \(upstream)" : "Nothing to push")
@@ -603,7 +603,7 @@ private struct GitHeadRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Color.ink(0.85))
+            .foregroundStyle(Color.part(.text))
             .help("Push this branch and track it")
         }
     }
@@ -620,7 +620,7 @@ private struct GitHeadRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Color.ink(0.85))
+        .foregroundStyle(Color.part(.text))
         .help("Rebase onto \(base), \(behind) \(behind == 1 ? "commit" : "commits") ahead of this branch")
         .accessibilityLabel("Rebase onto \(base)")
     }
@@ -638,7 +638,7 @@ private struct GitHeadRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Color.ink(behind > 0 ? 0.85 : 0.4))
+        .foregroundStyle(Color.part(behind > 0 ? .text : .faintText))
         .help(behind > 0 ? "Pull \(behind) from \(upstream)" : "Fetch and pull from \(upstream)")
         .accessibilityLabel(behind > 0 ? "Pull \(behind) from \(upstream)" : "Fetch and pull")
     }
@@ -648,7 +648,7 @@ private struct GitHeadRow: View {
             IconView(icon, size: 14)
             Text("\(number)").monospacedDigit()
         }
-        .foregroundStyle(Color.ink(0.65))
+        .foregroundStyle(Color.part(.secondaryText))
         .help("\(number) \(meaning)")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(number) \(meaning)")
@@ -704,7 +704,7 @@ private struct GitFileRow: View {
                 Text(folder)
                     .lineLimit(1)
                     .truncationMode(.head)
-                    .foregroundStyle(Color.ink(0.5))
+                    .foregroundStyle(Color.part(.faintText))
             }
             Spacer(minLength: 4)
             if let added = lines?.added, added > 0 {
@@ -720,18 +720,18 @@ private struct GitFileRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Color.ink(isHovered ? 0.95 : 0.5))
+            .foregroundStyle(Color.part(isHovered ? .text : .faintText))
             .help(action)
         }
-        .foregroundStyle(Color.ink(0.82))
+        .foregroundStyle(Color.part(.text))
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 6)
                 .fill(
                     isShown || isSelected
-                        ? Color.accentColor.opacity(isShown ? 0.35 : 0.22)
-                        : Color(nsColor: isHovered ? ChromeColors.shared.raised : .clear))
+                        ? Color.part(.selectedRow).opacity(isShown ? 1 : 0.6)
+                        : (isHovered ? Color.part(.rowHover) : Color.clear))
         )
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
@@ -758,12 +758,12 @@ extension GitChange {
     /// Soft colors that sit on the terminal's dark background.
     @MainActor var color: Color {
         switch self {
-        case .added: Color.hue(red: 0.55, green: 0.76, blue: 0.56)
-        case .deleted: Color.hue(red: 0.86, green: 0.50, blue: 0.50)
-        case .modified, .typeChanged: Color.hue(red: 0.86, green: 0.74, blue: 0.50)
-        case .renamed, .copied: Color.hue(red: 0.55, green: 0.74, blue: 0.76)
-        case .conflicted: Color.hue(red: 0.90, green: 0.60, blue: 0.40)
-        case .untracked: Color.ink(0.6)
+        case .added: Color.part(.added)
+        case .deleted: Color.part(.deleted)
+        case .modified, .typeChanged: Color.part(.modified)
+        case .renamed, .copied: Color.part(.renamed)
+        case .conflicted: Color.part(.warning)
+        case .untracked: Color.part(.secondaryText)
         }
     }
 

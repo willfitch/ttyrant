@@ -3,86 +3,82 @@ import Observation
 import SwiftUI
 import TTYrantKit
 
-/// The window's own colors: the theme's panel background, the shades made
-/// from it (see `ChromeShades`), and its app border. They never follow the
-/// terminals' background. SwiftUI panels that read them redraw on a change;
-/// the AppKit views are told by their window controller's `apply(_:)`.
+/// The colors of the parts of the app, from the theme on show: see
+/// `ThemePart`. SwiftUI views that read them redraw on a change; the AppKit
+/// views are told by their window controller's `apply(_:)`.
 @MainActor
 @Observable
 final class ChromeColors {
     static let shared = ChromeColors()
 
-    /// The tab bar, and what floats over the panels.
-    private(set) var bar: NSColor
-    /// A row or card in a panel that stands out, such as under the pointer.
-    private(set) var raised: NSColor
     /// The frame around the panels, the strip under the tabs, the selected
     /// tab and the status bar.
-    private(set) var border: NSColor
-    /// Whether the panels are light: text and marks on them turn dark.
+    private(set) var border = NSColor.black
+    /// Whether the panels are light: system parts in them turn light too.
     private(set) var isLight = false
-    /// Whether the border is.
-    private(set) var borderIsLight = false
+    /// Every part on every background, worked out once for a theme: rows ask often.
+    private var parts: [ThemeSurface: [ThemePart: PartColor]] = [:]
+    @ObservationIgnored private var colors: Theme.Colors?
 
-    init() {
-        let colors = Theme.standard.dark
-        let shades = Self.shades(colors)
-        bar = Self.color(shades.bar)
-        raised = Self.color(shades.tab)
+    init() { follow(Theme.standard.dark) }
+
+    func follow(_ appearance: Appearance) { follow(appearance.colors) }
+
+    private func follow(_ colors: Theme.Colors) {
+        // A view that read them would redraw though nothing changed.
+        guard colors != self.colors else { return }
+        self.colors = colors
         border = NSColor(hex: colors.appBorder) ?? .black
+        isLight = colors.background(of: .panel).isLight
+        var parts: [ThemeSurface: [ThemePart: PartColor]] = [:]
+        for surface in ThemeSurface.allCases {
+            for part in ThemePart.allCases { parts[surface, default: [:]][part] = colors.color(of: part, on: surface) }
+        }
+        self.parts = parts
     }
 
-    func follow(_ appearance: Appearance) {
-        let colors = appearance.colors
-        let shades = Self.shades(colors)
-        let bar = Self.color(shades.bar)
-        let raised = Self.color(shades.tab)
-        let border = NSColor(hex: colors.appBorder) ?? .black
-        let borderIsLight = RGB(hex: colors.appBorder)?.isLight ?? false
-        if bar != self.bar { self.bar = bar }
-        if raised != self.raised { self.raised = raised }
-        if border != self.border { self.border = border }
-        if shades.isLight != isLight { isLight = shades.isLight }
-        if borderIsLight != self.borderIsLight { self.borderIsLight = borderIsLight }
-    }
-
-    private static func shades(_ colors: Theme.Colors) -> ChromeShades {
-        ChromeShades(background: RGB(hex: colors.panelBackground) ?? RGB(red: 0, green: 0, blue: 0))
-    }
-
-    private static func color(_ rgb: RGB) -> NSColor { NSColor(hex: rgb.hex) ?? .black }
-
-    /// A gray given as it looks on a dark theme (0 black, 1 white), turned
-    /// over on a light one, so the same contrast holds: bright text becomes
-    /// dark text, a faint white wash a faint dark one.
-    static func level(_ white: Double) -> Double { shared.isLight ? 1 - white : white }
-}
-
-extension Color {
-    /// A gray for the chrome: see `ChromeColors.level`.
-    @MainActor static func ink(_ white: Double, opacity: Double = 1) -> Color {
-        Color(white: ChromeColors.level(white), opacity: opacity)
-    }
-}
-
-extension Color {
-    /// A hue made for a dark theme, darkened on a light one so it still
-    /// stands out against the light background.
-    @MainActor static func hue(red: Double, green: Double, blue: Double) -> Color {
-        let scale = ChromeColors.shared.isLight ? 0.62 : 1
-        return Color(red: red * scale, green: green * scale, blue: blue * scale)
+    func color(_ part: ThemePart, on surface: ThemeSurface = .panel) -> PartColor {
+        parts[surface]?[part] ?? PartColor(rgb: nil)
     }
 }
 
 extension NSColor {
-    /// A gray for the chrome: see `ChromeColors.level`.
-    @MainActor static func ink(_ white: CGFloat, alpha: CGFloat = 1) -> NSColor {
-        NSColor(calibratedWhite: ChromeColors.level(white), alpha: alpha)
+    /// The color of a part of the app, on what it is drawn on.
+    @MainActor static func part(_ part: ThemePart, on surface: ThemeSurface = .panel) -> NSColor {
+        ChromeColors.shared.color(part, on: surface).nsColor
     }
 
-    /// The same for what is drawn on the app's border, which can be light
-    /// on a dark theme and the other way around.
-    @MainActor static func inkOnBorder(_ white: CGFloat, alpha: CGFloat = 1) -> NSColor {
-        NSColor(calibratedWhite: ChromeColors.shared.borderIsLight ? 1 - white : white, alpha: alpha)
+    /// Text on a fill in this color.
+    @MainActor var textOver: NSColor { hex.flatMap(RGB.init(hex:))?.readsBetterInBlack == false ? .white : .black }
+
+    /// Text or an icon on a fill in a part's color.
+    @MainActor static func over(_ part: ThemePart, on surface: ThemeSurface = .panel) -> NSColor {
+        // On its own accent color macOS draws white.
+        ChromeColors.shared.color(part, on: surface).rgb?.readsBetterInBlack == true ? .black : .white
     }
+}
+
+extension Color {
+    /// The color of a part of the app, on what it is drawn on.
+    @MainActor static func part(_ part: ThemePart, on surface: ThemeSurface = .panel) -> Color {
+        let color = ChromeColors.shared.color(part, on: surface)
+        return color.rgb == nil ? .accentColor.opacity(color.opacity) : Color(nsColor: color.nsColor)
+    }
+
+    /// Text or an icon on a fill in a part's color.
+    @MainActor static func over(_ part: ThemePart, on surface: ThemeSurface = .panel) -> Color {
+        Color(nsColor: .over(part, on: surface))
+    }
+}
+
+extension PartColor {
+    var nsColor: NSColor {
+        let solid = rgb.flatMap { NSColor(hex: $0.hex) } ?? .controlAccentColor
+        return opacity == 1 ? solid : solid.withAlphaComponent(opacity)
+    }
+}
+
+extension EnvironmentValues {
+    /// What a view that is used both in the panels and in the center is drawn on.
+    @Entry var surface = ThemeSurface.panel
 }

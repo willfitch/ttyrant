@@ -144,13 +144,15 @@ extension PostgresConnection {
 
     /// The functions and procedures of each schema, by its name. Aggregates
     /// are left out: the server has no definition to give for one. So are
-    /// the server's own, over three thousand of them. An extension's are
-    /// marked as such.
+    /// the server's own, over three thousand of them, and those in a
+    /// session's temporary schema. An extension's are marked as such.
     func routines() throws -> [String: [CatalogNode]] {
         // `prokind` came with procedures, in version 11.
         let kind =
             serverVersion >= 110000
             ? "p.prokind::text" : "case when p.proisagg then 'a' when p.proiswindow then 'w' else 'f' end"
+        // The schemas `isSystemSchema` says no to.
+        let isListed = "n.nspname !~ '^pg_' and n.nspname <> 'information_schema'"
         let (rows, arguments) = try withFullNames(find: {}) {
             let rows = try self.rows(
                 """
@@ -162,7 +164,7 @@ extension PostgresConnection {
                                  where d.classid = 'pg_catalog.pg_proc'::regclass and d.objid = p.oid
                                    and d.deptype = 'e')
                   from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
-                  where n.nspname not in ('pg_catalog', 'information_schema')
+                  where \(isListed)
                 ) r where kind <> 'a' order by nspname, proname, arguments
                 """)
             // `proallargtypes` is null when every argument is only read.
@@ -173,7 +175,7 @@ extension PostgresConnection {
                        pg_catalog.pg_get_function_arg_default(p.oid, a.position::int)
                 from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace,
                      lateral unnest(coalesce(p.proallargtypes, p.proargtypes::oid[])) with ordinality a(type, position)
-                where n.nspname not in ('pg_catalog', 'information_schema')
+                where \(isListed)
                 order by p.oid, a.position
                 """)
             return (rows, arguments)
