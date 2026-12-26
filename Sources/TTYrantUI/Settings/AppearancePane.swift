@@ -60,6 +60,13 @@ struct TerminalSettingsPane: View {
 
     private var copiesOnSelect: Binding<Bool> { store.setting(\.copyOnSelect) }
 
+    private var scrollbackNote: String {
+        let memory = "Every 1,000 lines take 1 to 2 MB in each terminal, more in a wide one: a million take 1 to 2 GB."
+        return appearance.scrollbackIsUnlimited
+            ? "Each terminal keeps every line until it is cleared, to scroll back to and to search, in memory only. \(memory) Turning this off drops all but the newest \(appearance.scrollbackLines.formatted()) at once."
+            : "What each terminal keeps to scroll back to and to search, in memory only. Past that, the oldest lines are gone for good. \(memory) A lower number drops the oldest at once."
+    }
+
     var body: some View {
         SettingsPage(section: .terminal) {
             AppearanceProblems(problems: store.problems)
@@ -73,14 +80,17 @@ struct TerminalSettingsPane: View {
             }
 
             Section {
-                CountField(
-                    title: "Lines to keep", unit: "lines", value: appearance.scrollbackLines,
-                    range: Appearance.scrollbackLinesRange
-                ) { value in store.edit { $0.scrollbackLines = value } }
+                Toggle("Unlimited", isOn: store.setting(\.scrollbackIsUnlimited))
+                if !appearance.scrollbackIsUnlimited {
+                    CountField(
+                        title: "Lines to keep", unit: "lines", value: appearance.scrollbackLines,
+                        range: Appearance.scrollbackLinesRange
+                    ) { value in store.edit { $0.scrollbackLines = value } }
+                }
             } header: {
                 Text("Scrollback")
             } footer: {
-                Text("What each terminal keeps to scroll back to and to search, in memory only. Past that, the oldest lines are gone for good. Every 1,000 lines take 1 to 2 MB in each terminal, more in a wide one. A lower number drops the oldest at once.")
+                Text(scrollbackNote)
             }
 
             AppearanceFileButtons(store: store, openFile: openFile, defaults: \.withDefaultTerminal)

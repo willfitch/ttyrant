@@ -965,7 +965,10 @@ open class Terminal {
         guard liveStyles <= capacity * 3 / 4, liveStyles + 2 <= capacity else {
             let normalCells = saturatingProduct(normalBuffer.lines.count, normalBuffer.cols)
             let alternateCells = saturatingProduct(altBuffer.lines.count, altBuffer.cols)
-            styleReclamationRetryBytes = min(1_048_576, max(65_536, normalCells, alternateCells))
+            // TTYrant: without a limit no style leaves by scrolling off, and the
+            // history gets too long to read again for every megabyte.
+            let most = normalBuffer.lines.isUnlimited ? Int.max : 1_048_576
+            styleReclamationRetryBytes = min(most, max(65_536, normalCells, alternateCells))
             return false
         }
 
@@ -4039,7 +4042,9 @@ open class Terminal {
                     garbageCollectPayload()
                     made = makePayload(value: payload)
                     if made == nil {
-                        payloads.linksUntilCollectRetry = 256
+                        // TTYrant: each try reads the whole history, so a long one waits longer.
+                        // Clearing it ends the wait.
+                        payloads.linksUntilCollectRetry = max(256, normalBuffer.lines.count / 8)
                     }
                 } else {
                     payloads.linksUntilCollectRetry -= 1
@@ -4998,6 +5003,7 @@ open class Terminal {
             let scrollBackSize = buffer.lines.count - rows
             if scrollBackSize > 0 {
                 styleReclamationRetryBytes = 0
+                payloads.linksUntilCollectRetry = 0 // TTYrant
                 buffer.lines.trimStart (count: scrollBackSize)
                 buffer.linesTop = 0
                 buffer.yBase = max (buffer.yBase - scrollBackSize, 0)
@@ -9222,7 +9228,10 @@ open class Terminal {
     public func clearScrollback ()
     {
         // Only the normal buffer has scrollback
-        if normalBuffer.yBase > 0 { styleReclamationRetryBytes = 0 }
+        if normalBuffer.yBase > 0 {
+            styleReclamationRetryBytes = 0
+            payloads.linksUntilCollectRetry = 0 // TTYrant
+        }
         normalBuffer.clearScrollback ()
         refresh (startRow: 0, endRow: self.rows - 1)
     }

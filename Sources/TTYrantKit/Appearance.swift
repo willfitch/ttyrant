@@ -143,6 +143,11 @@ public struct Appearance: Equatable, Sendable {
     /// Lines a terminal keeps above its screen, to scroll back to and to
     /// search. 5,000 take 6 MB in a pane 100 columns wide, 10 in one of 200.
     public var scrollbackLines = Appearance.defaultScrollbackLines
+    /// Whether a terminal keeps every line instead. The number above stays,
+    /// for when this is turned off again.
+    public var scrollbackIsUnlimited = false
+    /// How many lines a terminal keeps, or nil for all of them.
+    public var scrollbackLimit: Int? { scrollbackIsUnlimited ? nil : scrollbackLines }
     public static let defaultScrollbackLines = 5_000
     public static let scrollbackLinesRange = 100...100_000
     public static let backgroundOpacityRange = 0.3...1.0
@@ -298,10 +303,11 @@ public struct Appearance: Equatable, Sendable {
         if let selection = object["selection"] as? [String: Any], let copy = selection["copy"] as? Bool {
             copyOnSelect = copy
         }
-        if let scrollback = object["scrollback"] as? [String: Any],
-            let lines = number("lines", in: scrollback, within: Self.scrollbackLinesRange, at: "scrollback.lines")
-        {
-            scrollbackLines = lines
+        if let scrollback = object["scrollback"] as? [String: Any] {
+            if let lines = number("lines", in: scrollback, within: Self.scrollbackLinesRange, at: "scrollback.lines") {
+                scrollbackLines = lines
+            }
+            if let unlimited = scrollback["unlimited"] as? Bool { scrollbackIsUnlimited = unlimited }
         }
         if let app = object["app"] as? [String: Any], let font = app["font"] as? [String: Any] {
             if let family = font["family"] as? String, !family.isEmpty { appFontFamily = family }
@@ -375,6 +381,7 @@ public struct Appearance: Equatable, Sendable {
         var copy = self
         copy.copyOnSelect = defaults.copyOnSelect
         copy.scrollbackLines = defaults.scrollbackLines
+        copy.scrollbackIsUnlimited = defaults.scrollbackIsUnlimited
         return copy
     }
 
@@ -494,7 +501,10 @@ public struct Appearance: Equatable, Sendable {
         if databaseHintsParameters != defaults.databaseHintsParameters { database["parameterHints"] = databaseHintsParameters }
         if !database.isEmpty { object["database"] = database }
         if copyOnSelect { object["selection"] = ["copy": true] }
-        if scrollbackLines != Self.defaultScrollbackLines { object["scrollback"] = ["lines": scrollbackLines] }
+        var scrollback: [String: Any] = [:]
+        if scrollbackLines != Self.defaultScrollbackLines { scrollback["lines"] = scrollbackLines }
+        if scrollbackIsUnlimited { scrollback["unlimited"] = true }
+        if !scrollback.isEmpty { object["scrollback"] = scrollback }
         if !colors.isEmpty { object["colors"] = colors }
         let data = try? JSONSerialization.data(
             withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])

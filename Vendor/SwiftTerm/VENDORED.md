@@ -45,6 +45,13 @@ upstream has no public API for.
   the saved cursor up, so leaving a full-screen program put it on the wrong row.
 - Clearing the scrollback frees its lines (`CircularBufferLineList.trimStart`).
   Upstream keeps them in memory until new output takes their places.
+- The scrollback can be without a limit (`TerminalOptions.unlimitedScrollback`,
+  `CircularBufferLineList.isUnlimited`): the list doubles its slots when it is
+  full, and clearing it gives them back. Upstream needs a number, and takes
+  none to mean no scrollback. The scans for unused styles and links, which read
+  the whole history, are spaced out by its length.
+- Find skips plain ASCII lines that can't have the term without making their
+  text (`TTYrantQuickFind.swift`). Upstream takes 5 seconds for a million lines.
 - A sideways swipe reaches a program that asked for the mouse, as wheel left and
   right, with each gesture held to one axis (`Mac/TTYrantWheelAxis.swift`).
   Upstream ignores sideways travel on the Mac.

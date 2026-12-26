@@ -220,6 +220,21 @@ import Testing
         #expect(bad.scrollbackLines == 5_000 && !bad.problems.isEmpty)
     }
 
+    @Test func unlimitedScrollbackKeepsTheNumberForLater() {
+        var appearance = Appearance()
+        #expect(appearance.scrollbackLimit == 5_000)
+        appearance.scrollbackIsUnlimited = true
+        #expect(appearance.scrollbackLimit == nil)
+        #expect(Appearance(json: appearance.encoded()) == appearance)
+
+        appearance.scrollbackLines = 20_000
+        var read = Appearance(json: appearance.encoded())
+        #expect(read == appearance && read.problems.isEmpty)
+        read.scrollbackIsUnlimited = false
+        #expect(read.scrollbackLimit == 20_000)
+        #expect(appearance.withDefaultTerminal == Appearance())
+    }
+
     @Test func theAppFontIsSavedOnlyWhenSet() {
         var appearance = Appearance()
         #expect(appearance.appFontFamily == nil)

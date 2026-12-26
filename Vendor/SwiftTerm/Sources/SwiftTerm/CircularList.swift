@@ -293,6 +293,21 @@ internal final class CircularBufferLineList {
         }
     }
 
+    // TTYrant: a list without a limit gets more slots when it is full, and then
+    // drops nothing. Upstream's list always drops its first line.
+    var isUnlimited = false
+
+    /// TTYrant: how many lines the list may hold, to work out what a reflow drops.
+    var limit: Int { isUnlimited ? .max : maxLength }
+
+    /// TTYrant: gives a list without a limit slots for `needed` lines. At least
+    /// doubling them keeps the cost of moving the lines small for each push.
+    func makeRoom (for needed: Int)
+    {
+        guard isUnlimited, needed > capacity else { return }
+        maxLength = max (needed, capacity * 2)
+    }
+
     /// The buffer this list belongs to.
     ///
     /// This used to be four separate `[weak self]` / `[unowned self]` closures
@@ -388,6 +403,8 @@ internal final class CircularBufferLineList {
 #else
         if isLive { owner.lineAttached(value) }
 #endif
+        // TTYrant: without a limit there is always a free slot.
+        if count == capacity { makeRoom (for: count + 1) }
         storage [getCyclicIndex(count)] = value
         if count == capacity {
             startIndex = startIndex + 1
@@ -487,6 +504,7 @@ internal final class CircularBufferLineList {
 
     func splice (start: Int, deleteCount: Int, items: [BufferLine], change: (Int) -> Void)
     {
+        makeRoom (for: count - deleteCount + items.count) // TTYrant
         if deleteCount > 0 {
             var i = start
             let limit = count-deleteCount
@@ -550,6 +568,10 @@ internal final class CircularBufferLineList {
             startIndex %= capacity
         }
         self.count -= count
+        // TTYrant: the slots that a long history needed go with it.
+        if isUnlimited {
+            maxLength = min (capacity, max (self.count, Buffer.unlimitedStartSlots))
+        }
     }
 
     func shiftElements (start: Int, count: Int, offset: Int) -> Bool
@@ -572,6 +594,7 @@ internal final class CircularBufferLineList {
             return dumpState ("start+offset <= 0")
         }
         if offset > 0 {
+            makeRoom (for: start + count + offset) // TTYrant
             for i in (0..<count).reversed() {
                 storage[getCyclicIndex(start + i + offset)] = storage[getCyclicIndex(start + i)]
             }
@@ -768,7 +791,8 @@ internal final class CircularBufferLineList {
 
     var isFull: Bool {
         get {
-            return count == maxLength
+            // TTYrant: a list without a limit never has to drop a line.
+            return count == maxLength && !isUnlimited
         }
     }
 }

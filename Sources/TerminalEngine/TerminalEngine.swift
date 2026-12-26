@@ -49,9 +49,9 @@ public protocol TerminalEngine: AnyObject, Sendable {
     /// colors, as output that draws them again when fed back. Nil when
     /// there is nothing.
     func transcript(maxLines: Int) -> String?
-    /// How many lines are kept above the screen. Fewer than there are drops
-    /// the oldest.
-    func setScrollback(_ lines: Int)
+    /// How many lines are kept above the screen, nil for all of them. Fewer
+    /// than there are drops the oldest.
+    func setScrollback(_ lines: Int?)
     /// Reads the text of the screen and the scrollback, the newest line
     /// first, without touching the selection. For any thread: it holds
     /// output and typing up only for a moment at a time, and it does not

@@ -60,6 +60,9 @@ final class SearchEngine {
     /// The time (uptime nanoseconds) at which the find in progress stops.
     private var findDeadline: UInt64?
 
+    /// TTYrant: rules lines out before their text is made.
+    private var quickFind = TTYrantQuickFind()
+
     /// The stop time for a find with these options: only a regex find
     /// has one.
     private func findDeadline (for options: SearchOptions?) -> UInt64? {
@@ -128,6 +131,8 @@ final class SearchEngine {
         let options = searchOptions ?? SearchOptions()
         var results: [SearchResult] = []
         for row in 0..<buffer.lines.count where !buffer.lines[row].isWrapped {
+            // TTYrant: most lines need no string.
+            if !options.regex, !quickFind.mayFind(term, inLineAt: row, of: buffer.lines) { continue }
             let entry = logicalLine(at: row)
             let line = entry.lineAsString
             let finished = forEachMatch(of: term, in: line, options: options, deadline: findDeadline) { found, offset in
@@ -557,6 +562,8 @@ final class SearchEngine {
         }
         let row = searchPosition.startRow
         let col = searchPosition.startCol
+        // TTYrant: most lines need no string.
+        if searchOptions?.regex != true, !quickFind.mayFind(term, inLineAt: row, of: buffer.lines) { return nil }
 
         let cacheEntry = logicalLine(at: row)
         let stringLine = cacheEntry.lineAsString

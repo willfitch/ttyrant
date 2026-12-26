@@ -1004,6 +1004,20 @@ public final class BufferLine: CustomDebugStringConvertible {
         return 0
     }
 
+    /// TTYrant: adds the row's text in lower case, an empty cell as a space. False
+    /// when a cell holds something other than ASCII.
+    func ttyrantAppendASCII(to text: inout [UInt8]) -> Bool
+    {
+        for i in 0..<storage.count {
+            let cell = storage.rawCell(at: i)
+            if cell.contentTag == .grapheme { return false }
+            let code = cell.contentTag == .codepoint ? cell.content : 0
+            if code >= 0x80 { return false }
+            text.append(code == 0 ? 0x20 : TTYrantQuickFind.lowercased(UInt8(code)))
+        }
+        return true
+    }
+
     /// The trimmed length of the first `limit` cells. Reflow uses it while a
     /// row can still have old cells after the new width.
     func getTrimmedLength (limit: Int) -> Int
