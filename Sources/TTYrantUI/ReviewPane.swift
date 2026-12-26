@@ -1488,9 +1488,8 @@ struct ReviewView: View {
                 model.toggleFolded(key)
             } label: {
                 HStack(spacing: 8) {
-                    IconView(isFolded ? .chevronRight : .chevronDown, size: 12)
+                    FoldArrow(isOpen: !isFolded, surface: .center)
                         .frame(width: 12)
-                        .foregroundStyle(Color.part(.faintText, on: .center))
                         .help(isFolded ? "Show Changes" : "Hide Changes")
                     Text(marked(file.path, .path(key)))
                         .fontWeight(.medium)
@@ -1509,6 +1508,7 @@ struct ReviewView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .foldState(isOpen: !isFolded)
             if model.whole.contains(key) {
                 Text("Whole file").foregroundStyle(Color.part(.faintText, on: .center)).help("Command-Backslash shows only the changes again")
             }

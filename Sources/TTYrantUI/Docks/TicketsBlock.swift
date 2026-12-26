@@ -187,7 +187,7 @@ private struct MentionedTickets: View {
     var body: some View {
         Button { isOpen.toggle() } label: {
             HStack(spacing: 4) {
-                IconView(isOpen ? .chevronDown : .chevronRight, size: 12)
+                FoldArrow(isOpen: isOpen, isLit: isHovered)
                 Text("\(tickets.count) mentioned").monospacedDigit()
             }
             .foregroundStyle(Color.part(isHovered ? .text : .faintText))
@@ -197,7 +197,7 @@ private struct MentionedTickets: View {
         .textSelection(.disabled)
         .onHover { isHovered = $0 }
         .help(isOpen ? "Collapse" : "Expand")
-        .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
+        .foldState(isOpen: isOpen)
         if isOpen {
             ForEach(tickets) { ticket in
                 TicketRow(ticket: ticket, mark: finder.mark(ticket.plugin), show: { show(ticket) }, link: { link(ticket) }, remove: { remove(ticket) })

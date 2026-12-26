@@ -195,9 +195,7 @@ private struct MacroGroupHeader: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            IconView(.chevronRight, size: 12)
-                .rotationEffect(.degrees(isFolded ? 0 : 90))
-                .foregroundStyle(Color.part(.faintText))
+            FoldArrow(isOpen: !isFolded)
                 .frame(width: 10, height: 20)
             WorkspaceTile(color: kind.color, symbol: nil, icon: kind.icon)
             VStack(alignment: .leading, spacing: 1) {
@@ -219,6 +217,7 @@ private struct MacroGroupHeader: View {
         .onTapGesture { model.fold(kind) }
         .help(isFolded ? "Show Macros" : "Hide Macros")
         .accessibilityElement(children: .combine)
+        .foldState(isOpen: !isFolded)
         .accessibilityAddTraits([.isHeader, .isButton])
         .accessibilityAction { model.fold(kind) }
     }

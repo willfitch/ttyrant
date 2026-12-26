@@ -361,14 +361,13 @@ private struct WorkspaceHeader: View {
             Button {
                 model.onSetCollapsed(item.id, !item.isCollapsed)
             } label: {
-                IconView(.chevronRight, size: 12)
-                    .rotationEffect(.degrees(item.isCollapsed ? 0 : 90))
-                    .foregroundStyle(Color.part(.faintText))
+                FoldArrow(isOpen: !item.isCollapsed)
                     .frame(width: 10, height: 20)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .opacity(item.tabs.isEmpty ? 0 : 1)
+            .disabled(item.tabs.isEmpty)
             .help(item.isCollapsed ? "Show Tabs" : "Hide Tabs")
 
             WorkspaceTile(color: item.color, symbol: item.symbol, title: item.title)
@@ -429,6 +428,7 @@ private struct WorkspaceHeader: View {
         .gesture(moving, including: isEditing ? .subviews : .all)
         .contextMenu { WorkspaceMenu(model: model, item: item) }
         .accessibilityElement(children: .combine)
+        .foldState(isOpen: item.tabs.isEmpty ? nil : !item.isCollapsed)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 

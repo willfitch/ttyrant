@@ -508,7 +508,7 @@ private struct AgentSectionView<Row: View>: View {
             }
             .buttonStyle(.plain)
             .help(isFolded ? "Show Agents" : "Hide Agents")
-            .accessibilityValue(isFolded ? "Collapsed" : "Expanded")
+            .foldState(isOpen: !isFolded)
             .accessibilityAddTraits(.isHeader)
             .padding(.top, isFirst ? 0 : 6)
             .offset(y: model.offset(ofTitle: section))
@@ -532,9 +532,7 @@ private struct AgentSectionView<Row: View>: View {
         HStack(spacing: 8) {
             rule
             HStack(spacing: 5) {
-                IconView(.chevronRight, size: 12)
-                    .rotationEffect(.degrees(isFolded ? 0 : 90))
-                    .foregroundStyle(Color.part(.faintText))
+                FoldArrow(isOpen: !isFolded)
                 if let icon = WorkspacesPanelModel.icon(named: section.group?.symbol) {
                     IconView(icon, size: 12)
                 }
