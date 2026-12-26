@@ -17,12 +17,15 @@ struct TicketFinderTests {
         struct State {
             var answers: [String: TicketAnswer] = [:]
             var asked: [String] = []
+            /// The tickets read again.
+            var read: [String] = []
             var fails = false
         }
         let state = OSAllocatedUnfairLock(initialState: State())
 
         func set(_ text: String, _ answer: TicketAnswer) { state.withLock { $0.answers[text] = answer } }
         var asked: [String] { state.withLock(\.asked) }
+        var read: [String] { state.withLock(\.read) }
 
         var plugin: TicketPlugin {
             TicketPlugin(
@@ -37,7 +40,13 @@ struct TicketFinderTests {
                         return $0.answers[text] ?? TicketAnswer()
                     }
                 },
-                ticket: { [state] id in state.withLock { $0.answers[id] ?? TicketAnswer() } })
+                ticket: { [state] id in
+                    try state.withLock {
+                        $0.read.append(id)
+                        if $0.fails { throw CancellationError() }
+                        return $0.answers[id] ?? TicketAnswer()
+                    }
+                })
         }
     }
 
@@ -197,6 +206,250 @@ struct TicketFinderTests {
         }
         #expect(platform.asked.count == 1)
         #expect(store.roster["p"]?.ticketQuestions.count == 1)
+    }
+
+    /// Two agents on one ticket, whose detail is open.
+    @Test func whatIsOnScreenIsReadAgainOnceForEventsCloseTogether() async throws {
+        let platform = Platform()
+        platform.set("TKT-1", Self.ticket("TKT-1"))
+        let store = open(platform)
+        for pane in ["p", "q"] {
+            for event in [#""SessionStart","source":"startup""#, #""UserPromptSubmit","prompt":"TKT-1""#] {
+                store.apply(try #require(AgentEvent(
+                    paneID: pane, payload: Data(#"{"session_id":"\#(pane)","hook_event_name":\#(event)}"#.utf8))))
+            }
+        }
+        func statuses() -> [String] { ["p", "q"].flatMap { store.roster[$0]?.mentionedTickets.map(\.status) ?? [] } }
+        await waitUntil { statuses() == ["Open", "Open"] }
+        let finder = store.tickets
+        // Dates of its own, as the tests may wait long for the main thread.
+        let asked = Date() + 1000
+        let later = asked + TicketFinder.recentDelay
+        finder.wasRead(try #require(store.roster["p"]?.mentionedTickets.first?.id), at: asked)
+
+        // Closed, they are left alone.
+        finder.refreshShown(at: later)
+        let details = ["p", "q"].map { pane in Task { await finder.keepCurrent(pane: pane) } }
+        defer { details.forEach { $0.cancel() } }
+        // Lets both begin. Asked about just now, the ticket is not read for that.
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(platform.read.isEmpty)
+
+        platform.set("TKT-1", Self.ticket("TKT-1", "Closed"))
+        for _ in 0..<3 { finder.refreshShown(at: later) }
+        await waitUntil { statuses() == ["Closed", "Closed"] }
+        finder.refreshShown(at: later + TicketFinder.recentDelay - 1)
+        // The events themselves, all within the time.
+        store.isInFront(true)
+        store.wokeUp()
+        try send(#"{"hook_event_name":"Stop","session_id":"p"}"#, to: store)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(platform.read == ["TKT-1"])
+
+        // One that cannot be read stays as it was.
+        platform.state.withLock { $0.fails = true }
+        finder.refreshShown(at: later + TicketFinder.recentDelay)
+        finder.refreshShown(at: later + TicketFinder.recentDelay)
+        await waitUntil { platform.read.count == 2 }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(statuses() == ["Closed", "Closed"])
+
+        for detail in details {
+            detail.cancel()
+            await detail.value
+        }
+        finder.refreshShown(at: later + 1000)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(platform.read.count == 2)
+    }
+
+    /// Each event reaches the tickets of a detail that is open.
+    @Test(arguments: ["front", "wake", "turn", "opened"]) func anEventReadsTheTicketsAgain(_ event: String) async throws {
+        let platform = Platform()
+        platform.set("TKT-1", Self.ticket("TKT-1"))
+        let store = open(platform)
+        try start(store)
+        try prompt("TKT-1", to: store)
+        await waitUntil { store.roster["p"]?.mentionedTickets.isEmpty == false }
+        let finder = store.tickets
+        let id = try #require(store.roster["p"]?.mentionedTickets.first?.id)
+        var detail: Task<Void, Never>?
+        defer { detail?.cancel() }
+        func openDetail() { detail = Task { await finder.keepCurrent(pane: "p") } }
+        if event != "opened" {
+            finder.wasRead(id, at: Date() + 1000)
+            openDetail()
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(platform.read.isEmpty)
+        finder.wasRead(id, at: Date() - TicketFinder.recentDelay - 1)
+        switch event {
+        case "front": store.isInFront(true)
+        case "wake": store.wokeUp()
+        case "turn": try send(#"{"hook_event_name":"Stop","session_id":"s"}"#, to: store)
+        default: openDetail()
+        }
+        await waitUntil { !platform.read.isEmpty }
+        #expect(platform.read == ["TKT-1"])
+    }
+
+    /// The panels themselves, taken out of the window and put back as the docks do it.
+    @Test(arguments: ["detail", "ticket"]) func aClosedPanelAsksNothingUntilItIsOpenedAgain(_ panel: String) async throws {
+        let platform = Platform()
+        platform.set("TKT-1", Self.ticket("TKT-1"))
+        let store = open(platform)
+        try start(store)
+        try prompt("TKT-1", to: store)
+        await waitUntil { store.roster["p"]?.mentionedTickets.isEmpty == false }
+        let ticket = try #require(store.roster["p"]?.mentionedTickets.first)
+        let agents = AgentsPanelModel(store: store)
+        agents.activePane = "p"
+        let tickets = TicketsPanelModel(finder: store.tickets)
+        tickets.restore(ticket)
+        let view = panel == "detail" ? AgentDetailView.hosted(agents) : TicketsPanelView.hosted(tickets)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 340, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let dock = try #require(window.contentView)
+        view.frame = dock.bounds
+        window.orderFrontRegardless()
+        /// Long enough ago for an event to ask again, and not for the timer.
+        func age() {
+            let date = Date() - TicketFinder.recentDelay - 1
+            store.tickets.wasRead(ticket.id, at: date)
+            tickets.isTried(at: date)
+        }
+        age()
+        dock.addSubview(view)
+        #expect(await waitUntil { platform.read.count == 1 && !tickets.isLoading })
+
+        view.removeFromSuperview()
+        try await Task.sleep(for: .milliseconds(200))
+        age()
+        tickets.refreshShown()
+        store.isInFront(true)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(platform.read.count == 1)
+
+        age()
+        dock.addSubview(view)
+        #expect(await waitUntil { platform.read.count == 2 })
+    }
+
+    /// Thrown or said, as the plugins say when there is no network.
+    @Test(arguments: [true, false]) func aReadingThatFailedIsSoonTriedAgain(_ isThrown: Bool) async throws {
+        let platform = Platform()
+        platform.set("TKT-1", Self.ticket("TKT-1"))
+        let store = open(platform)
+        try start(store)
+        #expect(await store.tickets.add(pasted: "TKT-1", pane: "p") == nil)
+        let finder = store.tickets
+        let id = try #require(store.roster["p"]?.tickets.first?.id)
+        let now = Date() + 1000
+        finder.wasRead(id, at: now)
+        let detail = Task { await finder.keepCurrent(pane: "p") }
+        defer { detail.cancel() }
+        try await Task.sleep(for: .milliseconds(50))
+        if isThrown { platform.state.withLock { $0.fails = true } }
+        platform.set("TKT-1", TicketAnswer(standing: TicketStanding(.unreachable, message: "No network.")))
+        let woke = now + TicketFinder.recentDelay
+        finder.refreshShown(at: woke)
+        await waitUntil { platform.read.count == 1 }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(store.roster["p"]?.tickets.map(\.status) == ["Open"])
+        // Not at each switch back and forth.
+        finder.refreshShown(at: woke + TicketFinder.failedReadDelay - 1)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(platform.read.count == 1)
+
+        platform.state.withLock { $0.fails = false }
+        platform.set("TKT-1", Self.ticket("TKT-1", "Closed"))
+        finder.refreshShown(at: woke + TicketFinder.failedReadDelay)
+        await waitUntil { store.roster["p"]?.tickets.map(\.status) == ["Closed"] }
+        #expect(platform.read.count == 2)
+    }
+
+    /// Of two readings under way, only what the later one says counts.
+    @Test func anOlderAnswerDoesNotReplaceANewerOne() async throws {
+        let platform = Platform()
+        platform.set("TKT-1", Self.ticket("TKT-1"))
+        let store = open(platform)
+        try start(store)
+        #expect(await store.tickets.add(pasted: "TKT-1", pane: "p") == nil)
+        let finder = store.tickets
+        let id = try #require(store.roster["p"]?.tickets.first?.id)
+        func status() -> String? { store.roster["p"]?.tickets.first?.status }
+        let older = finder.beginReading(id)
+        let newer = finder.beginReading(id)
+        finder.finish(newer, with: Self.ticket("TKT-1", "Closed"), reason: .pasted)
+        finder.finish(older, with: Self.ticket("TKT-1", "Open"), reason: .pasted)
+        #expect(status() == "Closed")
+
+        // While one is under way, an event starts no other.
+        let detail = Task { await finder.keepCurrent(pane: "p") }
+        defer { detail.cancel() }
+        let slow = finder.beginReading(id)
+        try await Task.sleep(for: .milliseconds(50))
+        finder.refreshShown(at: Date() + 1000)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(platform.read.isEmpty)
+        finder.finish(slow, with: Self.ticket("TKT-1", "Open"), reason: .pasted)
+        #expect(status() == "Open")
+        finder.refreshShown(at: Date() + 1000)
+        #expect(await waitUntil { platform.read.count == 1 })
+    }
+
+    /// Done before the user last asked something, or cleared: the detail has no row for it.
+    @Test func anEventDoesNotReadWhatWasDoneLongAgo() async throws {
+        let platform = Platform()
+        for key in ["TKT-1", "TKT-2"] { platform.set(key, Self.ticket(key)) }
+        let store = open(platform)
+        try start(store)
+        for key in ["TKT-1", "TKT-2"] { #expect(await store.tickets.add(pasted: key, pane: "p") == nil) }
+        let finder = store.tickets
+        let done = TicketAnswer(ticket: Ticket(
+            id: "TKT-1", key: "TKT-1", title: "Title", url: "https://example.com", status: .init(name: "Done", category: .done)))
+        let ids = try #require(store.roster["p"]?.tickets.map(\.id))
+        finder.finish(finder.beginReading(ids[0]), with: done, reason: .pasted)
+        try prompt("next", to: store)
+        let now = Date() + 1000
+        for id in ids { finder.wasRead(id, at: now) }
+        let detail = Task { await finder.keepCurrent(pane: "p") }
+        defer { detail.cancel() }
+        try await Task.sleep(for: .milliseconds(50))
+        finder.refreshShown(at: now + 1000)
+        await waitUntil { !platform.read.isEmpty }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(platform.read == ["TKT-2"])
+    }
+
+    /// Also with the detail closed.
+    @Test func theEndOfATurnReachesThePanelsWithTheAgentsTickets() async throws {
+        let platform = Platform()
+        platform.set("TKT-1", Self.ticket("TKT-1"))
+        let store = open(platform)
+        try start(store)
+        #expect(await store.tickets.add(pasted: "TKT-1", pane: "p") == nil)
+        let ticket = try #require(store.roster["p"]?.tickets.first)
+        var other = ticket
+        other.ticket = "TKT-2"
+        let panels = [ticket, other].map { ticket in
+            let panel = TicketsPanelModel(finder: store.tickets)
+            panel.restore(ticket)
+            panel.isTried(at: Date() + 1000)
+            return panel
+        }
+        store.tickets.onRefresh = { ids, date in panels.forEach { $0.refreshShown(among: ids, at: date) } }
+        let keepers = panels.map { panel in Task { await panel.keepCurrent() } }
+        defer { keepers.forEach { $0.cancel() } }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(platform.read.isEmpty)
+        panels.forEach { $0.isTried(at: Date() - TicketFinder.recentDelay) }
+        try send(#"{"hook_event_name":"Stop","session_id":"s"}"#, to: store)
+        #expect(await waitUntil { panels[0].shown?.ticket != nil })
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(platform.read == ["TKT-1"])
     }
 
     @Test func pastingLinksOrSaysWhyNot() async throws {

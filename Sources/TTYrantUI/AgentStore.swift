@@ -342,7 +342,10 @@ final class AgentStore {
         if let prompt = event.askedByUser, let agent = roster[event.paneID], let session = agent.sessionID {
             tickets.look(inPrompt: prompt, folder: agent.directory, session: session, pane: event.paneID)
         }
-        if ends { tickets.retry(pane: event.paneID) }
+        if ends {
+            tickets.retry(pane: event.paneID)
+            tickets.refreshShown(pane: event.paneID)
+        }
     }
 
     /// The least time between two looks at a running turn's changes.
@@ -833,11 +836,17 @@ final class AgentStore {
     func isInFront(_ isInFront: Bool) {
         monitor.isInFront(isInFront)
         // Not at each switch back and forth.
-        if isInFront { monitor.refresh(since: Date() - 5) }
+        if isInFront {
+            monitor.refresh(since: Date() - 5)
+            tickets.refreshShown()
+        }
     }
 
-    /// Asks GitHub about all that is shown, as when the Mac has slept.
-    func refreshPulls() { monitor.refresh() }
+    /// The Mac has slept: asks about all pull requests, and the tickets on screen.
+    func wokeUp() {
+        monitor.refresh()
+        tickets.refreshShown()
+    }
 
     /// The user wants to know how an agent's pull requests stand now.
     func checkPulls(pane: String) {

@@ -50,13 +50,7 @@ struct TicketsBlock: View {
             if !isAdding { note }
         }
         // Kept current while it is on screen.
-        .task {
-            while !Task.isCancelled {
-                finder.retry(pane: agent.paneID)
-                finder.refresh(pane: agent.paneID)
-                try? await Task.sleep(for: .seconds(60))
-            }
-        }
+        .task(id: agent.paneID) { await finder.keepCurrent(pane: agent.paneID) }
     }
 
     @ViewBuilder private var note: some View {

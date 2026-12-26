@@ -83,6 +83,11 @@ final class TicketsPanelModel {
     private static let earlierLimit = 20
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var tried: Date?
+    /// The reading of the ticket itself, until it has finished.
+    @ObservationIgnored private var reading: (TicketFinder.Reading, AgentTicket.Reason)?
+    /// How many tasks keep it current. Moved to another dock, the panel may
+    /// have a new one before the old one has ended.
+    @ObservationIgnored private var keepers = 0
     /// Whether the last reading found no plugin to ask.
     @ObservationIgnored private var lacksPlugin = false
 
@@ -153,6 +158,31 @@ final class TicketsPanelModel {
     /// Why there is no sign-in for the ticket on show, though the user is signed in.
     var signInTrouble: SignInTrouble? { shown.flatMap { finder.signInTrouble($0.listed.plugin) } }
 
+    /// Keeps the ticket on show current while the panel is on screen, until its task is canceled.
+    func keepCurrent() async {
+        keepers += 1
+        defer { keepers -= 1 }
+        // Nothing that happened while it was hidden was heard of.
+        refreshShown()
+        while !Task.isCancelled {
+            refresh()
+            try? await Task.sleep(for: .seconds(60))
+        }
+    }
+
+    /// Something may have happened to the ticket on show, when it is among
+    /// these: reads it again, unless that was just done. Nil is any ticket.
+    func refreshShown(among ids: Set<AgentTicket.ID>? = nil, at date: Date = Date()) {
+        // After a change it is read again anyway.
+        guard keepers > 0, let shown, !isLoading, shown.sending == nil, ids?.contains(shown.listed.id) ?? true else { return }
+        let failed = shown.problem != nil || shown.commentsProblem != nil
+        let delay = failed ? TicketFinder.failedReadDelay : TicketFinder.recentDelay
+        if tried.map({ date.timeIntervalSince($0) >= delay }) ?? true { load() }
+    }
+
+    /// For the tests, which cannot wait until it was a while ago.
+    func isTried(at date: Date) { tried = date }
+
     /// Reads the ticket on show again, when that was a while ago or did not work.
     func refresh() {
         guard let shown, !isLoading else { return }
@@ -164,6 +194,7 @@ final class TicketsPanelModel {
     /// Reads the ticket on show, instead of any reading under way.
     func load() {
         loading?.cancel()
+        finishReading(with: nil)
         guard let listed = shown?.listed else { return }
         tried = Date()
         lacksPlugin = plugin == nil
@@ -174,6 +205,8 @@ final class TicketsPanelModel {
             return
         }
         isLoading = true
+        // The agents' lists are given the answer.
+        reading = (finder.beginReading(listed.id), listed.reason)
         loading = Task {
             async let ticket: Void = readTicket(listed, plugin)
             async let comments: Void = readComments(listed, plugin)
@@ -182,12 +215,21 @@ final class TicketsPanelModel {
         }
     }
 
+    /// Nil is a reading that failed, or was given up for another.
+    private func finishReading(with answer: TicketAnswer?) {
+        guard let (reading, reason) = reading else { return }
+        self.reading = nil
+        finder.finish(reading, with: answer, reason: reason)
+    }
+
     private func readTicket(_ listed: AgentTicket, _ plugin: TicketPlugin) async {
         do {
             let answer = try await plugin.ticket(listed.ticket)
             let blocks = await Self.blocks(answer.ticket?.description ?? "")
             // Canceled, another ticket may be on show.
             guard !Task.isCancelled else { return }
+            // The agents' lists have it as it is now too.
+            finishReading(with: answer)
             guard let ticket = answer.ticket else {
                 shown?.problem = Self.problem(
                     finder.explained(answer.standing, by: plugin.id),
@@ -204,11 +246,10 @@ final class TicketsPanelModel {
             }
             shown?.read = Date()
             shown?.problem = nil
-            // The agents' lists have it as it is now too.
-            finder.change { $0.update(ticket: listed.id, from: now) }
             await readMoves(of: ticket, listed.id, plugin)
         } catch {
             guard !Task.isCancelled else { return }
+            finishReading(with: nil)
             shown?.problem = Problem(message: plugin.describe(error))
         }
     }

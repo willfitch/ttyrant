@@ -62,12 +62,7 @@ struct TicketsPanelView: View {
         .font(font)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // Kept current while it is on screen.
-        .task {
-            while !Task.isCancelled {
-                model.refresh()
-                try? await Task.sleep(for: .seconds(60))
-            }
-        }
+        .task { await model.keepCurrent() }
     }
 }
 

@@ -147,6 +147,73 @@ import TTYrantKit
         #expect(model.shown?.ticket != nil && model.readsComments)
     }
 
+    @Test func theTicketOnShowIsReadAgainButNotAtEachSwitch() async throws {
+        let platform = Platform()
+        let model = open(platform)
+        // Dates of its own, as the tests may wait long for the main thread.
+        let start = Date()
+        func later() -> Date { Date() + TicketFinder.recentDelay }
+        model.restore(Self.listed("A-1"))
+        // Hidden, it is left alone.
+        model.refreshShown(at: later())
+        #expect(!model.isLoading)
+        let panel = Task { await model.keepCurrent() }
+        defer { panel.cancel() }
+        await platform.answer(.success(TicketAnswer(ticket: Self.ticket("A-1"))), .success(TicketComments()))
+        await waitUntil { !model.isLoading }
+        model.refreshShown(at: start + TicketFinder.recentDelay - 1)
+        #expect(!model.isLoading)
+        model.refreshShown(at: later())
+        #expect(model.isLoading)
+        // One reading is under way.
+        model.refreshShown(at: later())
+        await platform.answer(
+            .success(TicketAnswer(ticket: Self.ticket("A-1", status: "Done"))),
+            .success(TicketComments(comments: [TicketComment(id: "1", body: "One")])))
+        await waitUntil { !model.isLoading }
+        #expect(model.shown?.ticket?.status.name == "Done" && model.shown?.comments?.count == 1)
+        #expect(platform.tickets.isEmpty && platform.comments.isEmpty)
+        panel.cancel()
+        await panel.value
+        model.refreshShown(at: later() + 1000)
+        #expect(!model.isLoading)
+    }
+
+    /// As when the dock moves the panel: the new task begins before the old one has ended.
+    @Test func aPanelThatWasMovedIsStillKeptCurrent() async throws {
+        let platform = Platform()
+        let model = open(platform)
+        model.restore(Self.listed("A-1"))
+        model.isTried(at: Date() + 1000)
+        let old = Task { await model.keepCurrent() }
+        let new = Task { await model.keepCurrent() }
+        defer { new.cancel() }
+        try await Task.sleep(for: .milliseconds(50))
+        old.cancel()
+        await old.value
+        model.refreshShown(at: Date() + 2000)
+        #expect(model.isLoading)
+        await platform.answer(.success(TicketAnswer(ticket: Self.ticket("A-1"))), .success(TicketComments()))
+        await waitUntil { !model.isLoading }
+    }
+
+    @Test func anEventDuringAMoveReadsNothing() async throws {
+        let platform = Platform()
+        let model = await shown(platform)
+        model.isTried(at: Date() + 1000)
+        let panel = Task { await model.keepCurrent() }
+        defer { panel.cancel() }
+        try await Task.sleep(for: .milliseconds(50))
+        model.move(Self.moves[0])
+        #expect(model.shown?.sending == .move)
+        model.refreshShown(at: Date() + 2000)
+        #expect(!model.isLoading)
+        await platform.answerTicket("A-1")
+        await answerReading(platform, model, status: "Done")
+        #expect(platform.moved == ["A-1 done"] && model.shown?.ticket?.status.name == "Done")
+        #expect(platform.tickets.isEmpty && platform.comments.isEmpty)
+    }
+
     @Test func whatStandsInTheWayIsSaidWithWhereToGo() async throws {
         let platform = Platform()
         let model = open(platform)
@@ -222,6 +289,8 @@ import TTYrantKit
         }
         model.show(Self.listed("A-1"))
         await platform.answer(.success(TicketAnswer(ticket: Self.ticket("A-1"))), .success(comments(20)))
+        // Drawn late, on a slow machine, it would read the ticket again.
+        model.isTried(at: Date() + 1000)
         await waitUntil { !model.isLoading && (scroll()?.documentView?.frame.height ?? 0) > 800 }
         let before = try #require(scroll())
         before.contentView.scroll(to: NSPoint(x: 0, y: 250))
@@ -416,6 +485,8 @@ import TTYrantKit
     @Test func theStatusIsDrawnAndItsMenuMakesTheMoves() async throws {
         let platform = Platform()
         let model = await shown(platform)
+        // On a slow machine it is drawn long after it was read, and would read it again.
+        model.isTried(at: Date() + 1000)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .darkAqua)

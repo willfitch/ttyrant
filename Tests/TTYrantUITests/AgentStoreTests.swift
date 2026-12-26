@@ -521,7 +521,7 @@ import TTYrantKit
             try await wait { store.git["pane-1"]?.files == files }
             try #require(store.git["pane-1"]?.files == files)
             let asked = gitHub.requests.count
-            store.refreshPulls()
+            store.wokeUp()
             try await wait { gitHub.requests.count > asked }
             try await Task.sleep(for: .milliseconds(300))
             try await wait(until: done)

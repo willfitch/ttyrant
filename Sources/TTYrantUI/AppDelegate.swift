@@ -122,8 +122,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
-        ) { [agents] _ in
-            MainActor.assumeIsolated { agents.refreshPulls() }
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.agents.wokeUp()
+            }
         }
         appearanceStore.start()
         gitHubFellBack = appearance.gitHubFallsBackToCLI
@@ -154,6 +156,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         agents.tickets.plugins = { [plugins] in plugins.ticketPlugins }
         agents.tickets.mark = { [plugins] id in plugins.entries.first { $0.id == id }?.mark }
         agents.tickets.isStarting = { [plugins] in plugins.isStartingTickets($0) }
+        agents.tickets.onRefresh = { [weak self] ids, date in
+            self?.controllers.forEach { $0.ticketsModel.refreshShown(among: ids, at: date) }
+        }
         plugins.onTicketsReady = { [weak self, agents] in
             agents.tickets.retry(now: true)
             self?.controllers.forEach { $0.ticketsModel.pluginsReady() }

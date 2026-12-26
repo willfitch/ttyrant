@@ -53,6 +53,12 @@ final class TicketFinder {
         }
     }
 
+    /// One reading of a ticket.
+    struct Reading {
+        fileprivate var id: AgentTicket.ID
+        fileprivate var number: Int
+    }
+
     private struct Asked: Hashable {
         var session: String
         var question: TicketQuestion
@@ -67,6 +73,9 @@ final class TicketFinder {
     /// The mark of a plugin, by its id; nil for one that has none or is gone.
     @ObservationIgnored var mark: (String) -> NSImage? = { _ in nil }
     @ObservationIgnored var agents: () -> [Agent] = { [] }
+    /// Has the Tickets panels read their tickets again, when they are among
+    /// these; nil is any.
+    @ObservationIgnored var onRefresh: (Set<AgentTicket.ID>?, Date) -> Void = { _, _ in }
     @ObservationIgnored var change: ((inout AgentRoster) -> Void) -> Void = { _ in }
 
     /// How long after a plugin could not say, or failed, it is asked again.
@@ -74,6 +83,10 @@ final class TicketFinder {
     static let failureDelay: TimeInterval = 10 * 60
     /// How old what is known of a listed ticket gets while it is on show.
     static let refreshDelay: TimeInterval = 5 * 60
+    /// The same when something may have happened to it, as when the app comes to the front.
+    static let recentDelay: TimeInterval = 30
+    /// The same after a reading that failed, as just after the Mac woke.
+    static let failedReadDelay: TimeInterval = 5
 
     /// Why a question has no answer yet, as its plugin said.
     private var standings: [TicketQuestion: TicketStanding] = [:]
@@ -89,7 +102,13 @@ final class TicketFinder {
     @ObservationIgnored private var asked: Set<Asked> = []
     @ObservationIgnored private var asking: Set<Asked> = []
     @ObservationIgnored private var nextTry: [TicketQuestion: Date] = [:]
-    @ObservationIgnored private var refreshed: [AgentTicket.ID: Date] = [:]
+    /// When each ticket was last asked about, and whether that failed.
+    @ObservationIgnored private var lastRead: [AgentTicket.ID: (date: Date, failed: Bool)] = [:]
+    /// The latest reading under way of each ticket.
+    @ObservationIgnored private var readings: [AgentTicket.ID: Int] = [:]
+    @ObservationIgnored private var lastReading = 0
+    /// The panes whose tickets are on screen, and in how many places.
+    @ObservationIgnored private var onScreen: [String: Int] = [:]
 
     init(defaults: UserDefaults? = nil) {
         self.defaults = defaults
@@ -201,7 +220,7 @@ final class TicketFinder {
         // Trouble that comes back is news again.
         if let message = standings.removeValue(forKey: question)?.message { dismissed.remove(message) }
         let ticket = answer.ticket.map { AgentTicket($0, plugin: plugin.id, reason: question.reason) }
-        if let ticket { refreshed[ticket.id] = Date() }
+        if let ticket { lastRead[ticket.id] = (Date(), false) }
         change { $0.change(ticketsOf: session, paneID: pane) { $0.answer(question, with: ticket) } }
         return ticket == nil ? .notFound : .found
     }
@@ -236,26 +255,89 @@ final class TicketFinder {
         return held?.questions.contains(question) == true && nextTry[question].map { $0 <= Date() } ?? true
     }
 
-    /// Asks how the tickets a pane shows stand now, when that was a while ago.
-    func refresh(pane: String) {
-        guard let agent = agents().first(where: { $0.paneID == pane }) else { return }
-        let plugins = plugins()
-        let due = (agent.tickets + agent.mentionedTickets + agent.earlierTickets).filter { ticket in
-            plugins.contains { $0.id == ticket.plugin }
-                && refreshed[ticket.id].map { -$0.timeIntervalSinceNow >= Self.refreshDelay } ?? true
+    /// Keeps a pane's tickets current for as long as they are on screen, until its task is canceled.
+    func keepCurrent(pane: String) async {
+        onScreen[pane, default: 0] += 1
+        defer { onScreen[pane] = onScreen[pane].flatMap { $0 > 1 ? $0 - 1 : nil } }
+        // Nothing that happened while they were hidden was heard of.
+        refreshListed(pane: pane, at: Date())
+        while !Task.isCancelled {
+            retry(pane: pane)
+            if let agent = agents().first(where: { $0.paneID == pane }) {
+                refresh(agent.tickets + agent.mentionedTickets + agent.earlierTickets, olderThan: Self.refreshDelay, at: Date())
+            }
+            try? await Task.sleep(for: .seconds(60))
         }
-        for ticket in due { refreshed[ticket.id] = Date() }
+    }
+
+    /// Something may have happened to the tickets of a pane, or of all: asks
+    /// about those on screen. The others are asked about once they are shown.
+    func refreshShown(pane: String? = nil, at date: Date = Date()) {
+        let agent = pane.flatMap { pane in agents().first { $0.paneID == pane } }
+        // The panels first, as they read more: the lists are given their answers.
+        if pane == nil || agent != nil {
+            onRefresh(agent.map { Set(($0.tickets + $0.mentionedTickets + $0.earlierTickets).map(\.id)) }, date)
+        }
+        for shown in onScreen.keys where pane == nil || shown == pane { refreshListed(pane: shown, at: date) }
+    }
+
+    /// Asks about those a pane's detail lists, without the ones that are
+    /// cleared or were done long ago: those are left to the timer.
+    private func refreshListed(pane: String, at date: Date) {
+        guard let agent = agents().first(where: { $0.paneID == pane }) else { return }
+        let work = SessionWork(agent: agent, pulls: AgentPulls())
+        refresh(work.tickets.map(\.ticket) + work.mentioned, olderThan: Self.recentDelay, at: date)
+    }
+
+    /// Asks how tickets stand now, but for those being read and those read within `age`.
+    private func refresh(_ tickets: [AgentTicket], olderThan age: TimeInterval, at date: Date) {
+        let plugins = plugins()
+        var due: [(ticket: AgentTicket, plugin: TicketPlugin, reading: Reading)] = []
+        for ticket in tickets where isDue(ticket.id, olderThan: age, at: date) {
+            guard let plugin = plugins.first(where: { $0.id == ticket.plugin }) else { continue }
+            // Noted at once, as another agent may have it too.
+            due.append((ticket, plugin, beginReading(ticket.id, at: date)))
+        }
         guard !due.isEmpty else { return }
         Task {
-            for ticket in due {
-                // One that cannot be seen now stays as it was last seen.
-                guard let plugin = plugins.first(where: { $0.id == ticket.plugin }),
-                    let answer = try? await plugin.ticket(ticket.ticket), let now = answer.ticket
-                else { continue }
-                change { $0.update(ticket: ticket.id, from: AgentTicket(now, plugin: plugin.id, reason: ticket.reason)) }
+            for (ticket, plugin, reading) in due {
+                let answer = try? await plugin.ticket(ticket.ticket)
+                finish(reading, with: answer, reason: ticket.reason)
             }
         }
     }
+
+    private func isDue(_ id: AgentTicket.ID, olderThan age: TimeInterval, at date: Date) -> Bool {
+        guard readings[id] == nil else { return false }
+        guard let last = lastRead[id] else { return true }
+        return date.timeIntervalSince(last.date) >= (last.failed ? min(age, Self.failedReadDelay) : age)
+    }
+
+    /// Notes that a ticket is being read, here or by a panel. An earlier
+    /// reading still under way no longer counts.
+    func beginReading(_ id: AgentTicket.ID, at date: Date = Date()) -> Reading {
+        lastReading += 1
+        readings[id] = lastReading
+        lastRead[id] = (date, false)
+        return Reading(id: id, number: lastReading)
+    }
+
+    /// Gives what was read to all who list the ticket, unless a later reading
+    /// has begun. Without an answer the ticket stays as it was last seen, and
+    /// is soon due again. Finished before, this does nothing.
+    func finish(_ reading: Reading, with answer: TicketAnswer?, reason: AgentTicket.Reason) {
+        guard readings[reading.id] == reading.number else { return }
+        readings[reading.id] = nil
+        if let ticket = answer?.ticket {
+            change { $0.update(ticket: reading.id, from: AgentTicket(ticket, plugin: reading.id.plugin, reason: reason)) }
+        } else if answer == nil || answer?.standing.map({ $0.state != .ready }) == true {
+            // A platform that cannot be reached is an answer with a standing.
+            lastRead[reading.id]?.failed = true
+        }
+    }
+
+    /// For the tests, which cannot wait until it was a while ago.
+    func wasRead(_ id: AgentTicket.ID, at date: Date) { lastRead[id] = (date, false) }
 
     // MARK: By hand
 
