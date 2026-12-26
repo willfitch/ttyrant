@@ -130,7 +130,8 @@ public final class SwiftTermEngine: NSObject, TerminalEngine {
 
     public func transcript(maxLines: Int) -> String? { terminalView.ttyrantTranscript(maxLines: maxLines) }
 
-    public func setScrollback(_ lines: Int) { terminalView.ttyrantSetScrollback(lines) }
+    public func setScrollback(_ lines: Int?) { terminalView.ttyrantSetScrollback(lines) }
+    public var scrollbackCount: Int { terminalView.ttyrantScrollbackCount }
 
     /// How many rows are read under one hold of the terminal's lock: about
     /// 0.3 ms in a release build.

@@ -79,9 +79,15 @@ extension TerminalView {
         return true
     }
 
-    /// Changes how many lines are kept above the screen, in place. Fewer
-    /// than there are drops the oldest.
-    public func ttyrantSetScrollback(_ lines: Int) {
+    /// How many lines the main screen has above it.
+    public var ttyrantScrollbackCount: Int {
+        withTerminal { max(0, $0.normalBuffer.lines.count - $0.normalBuffer.rows) }
+    }
+
+    /// Changes how many lines are kept above the screen, in place: all of
+    /// them for nil. Fewer than there are drops the oldest.
+    public func ttyrantSetScrollback(_ lines: Int?) {
+        let lines = lines ?? TerminalOptions.unlimitedScrollback
         withTerminal { terminal in
             guard terminal.options.scrollback != lines else { return }
             let trimmed = terminal.normalBuffer.lines.count

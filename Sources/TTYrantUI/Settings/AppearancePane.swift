@@ -33,6 +33,8 @@ struct AppearanceFileButtons: View {
     let openFile: (URL) -> Void
     /// The settings with this page's part put back to the defaults. Nil when the page has a way of its own.
     var defaults: ((Appearance) -> Appearance)?
+    /// Makes that change, for a page that asks about it first.
+    var restore: (() -> Void)?
 
     var body: some View {
         Section {
@@ -43,7 +45,9 @@ struct AppearanceFileButtons: View {
                 }
                 Spacer()
                 if let defaults {
-                    Button("Restore Defaults") { store.edit { $0 = defaults($0) } }
+                    Button("Restore Defaults") {
+                        if let restore { restore() } else { store.edit { $0 = defaults($0) } }
+                    }
                         .disabled(store.appearance == defaults(store.appearance))
                 }
             }
@@ -51,14 +55,60 @@ struct AppearanceFileButtons: View {
     }
 }
 
+/// A change of the settings that ends the unlimited scrollback, and the
+/// lines the open terminals lose by it. They can't be brought back, so it
+/// waits for a yes.
+struct ScrollbackDrop {
+    let change: (inout Appearance) -> Void
+    let lines: Int
+
+    /// Nil when the change can be made without asking.
+    init?(
+        from appearance: Appearance, linesOver: (Int) -> Int, change: @escaping (inout Appearance) -> Void
+    ) {
+        var after = appearance
+        change(&after)
+        guard appearance.scrollbackIsUnlimited, let limit = after.scrollbackLimit else { return nil }
+        lines = linesOver(limit)
+        guard lines > 0 else { return nil }
+        self.change = change
+    }
+
+    var message: String {
+        "The oldest \(lines == 1 ? "line" : "\(lines.formatted()) lines") in your open terminals will be gone for good."
+    }
+}
+
 /// How every terminal acts. How it looks is the theme's, on the Appearance page.
 struct TerminalSettingsPane: View {
     let store: AppearanceStore
     let openFile: (URL) -> Void
+    /// How many lines the open terminals would drop if each kept this many.
+    let linesOver: (Int) -> Int
+
+    @State private var drop: ScrollbackDrop?
+    @State private var asksToDrop = false
 
     private var appearance: Appearance { store.appearance }
 
+    /// Makes a change, once the user agrees to the lines it drops.
+    private func edit(_ change: @escaping (inout Appearance) -> Void) {
+        drop = ScrollbackDrop(from: appearance, linesOver: linesOver, change: change)
+        if drop == nil { store.edit(change) } else { asksToDrop = true }
+    }
+
+    private var isUnlimited: Binding<Bool> {
+        Binding(get: { appearance.scrollbackIsUnlimited }, set: { value in edit { $0.scrollbackIsUnlimited = value } })
+    }
+
     private var copiesOnSelect: Binding<Bool> { store.setting(\.copyOnSelect) }
+
+    private var scrollbackNote: String {
+        let memory = "Every 1,000 lines take 1 to 2 MB in each terminal, more in a wide one: a million take 1 to 2 GB."
+        return appearance.scrollbackIsUnlimited
+            ? "Each terminal keeps every line until it is cleared, to scroll back to and to search, in memory only. \(memory) Turning this off drops all but the newest \(appearance.scrollbackLines.formatted()) at once."
+            : "What each terminal keeps to scroll back to and to search, in memory only. Past that, the oldest lines are gone for good. \(memory) A lower number drops the oldest at once."
+    }
 
     var body: some View {
         SettingsPage(section: .terminal) {
@@ -73,17 +123,27 @@ struct TerminalSettingsPane: View {
             }
 
             Section {
-                CountField(
-                    title: "Lines to keep", unit: "lines", value: appearance.scrollbackLines,
-                    range: Appearance.scrollbackLinesRange
-                ) { value in store.edit { $0.scrollbackLines = value } }
+                Toggle("Unlimited", isOn: isUnlimited)
+                if !appearance.scrollbackIsUnlimited {
+                    CountField(
+                        title: "Lines to keep", unit: "lines", value: appearance.scrollbackLines,
+                        range: Appearance.scrollbackLinesRange
+                    ) { value in store.edit { $0.scrollbackLines = value } }
+                }
             } header: {
                 Text("Scrollback")
             } footer: {
-                Text("What each terminal keeps to scroll back to and to search, in memory only. Past that, the oldest lines are gone for good. Every 1,000 lines take 1 to 2 MB in each terminal, more in a wide one. A lower number drops the oldest at once.")
+                Text(scrollbackNote)
             }
 
-            AppearanceFileButtons(store: store, openFile: openFile, defaults: \.withDefaultTerminal)
+            AppearanceFileButtons(store: store, openFile: openFile, defaults: \.withDefaultTerminal) {
+                edit { $0 = $0.withDefaultTerminal }
+            }
+        }
+        .confirmationDialog("Drop the older lines?", isPresented: $asksToDrop, presenting: drop) { drop in
+            Button("Drop Lines", role: .destructive) { store.edit(drop.change) }
+        } message: { drop in
+            Text(drop.message)
         }
     }
 }

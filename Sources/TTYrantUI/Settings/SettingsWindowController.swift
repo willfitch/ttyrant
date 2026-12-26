@@ -207,6 +207,8 @@ struct SettingsView: View {
     let plugins: PluginStore
     let openFile: (URL) -> Void
     let newShortcut: () -> Void
+    /// How many lines the open terminals would drop if each kept this many.
+    let scrollbackOver: (Int) -> Int
 
     @Bindable var place: SettingsPlace
     @State private var query = ""
@@ -226,7 +228,8 @@ struct SettingsView: View {
                 case .general: GeneralPane(store: appearance)
                 case .accounts: AccountsPane(store: accounts, agents: agents, appearance: appearance, plugins: plugins)
                 case .appearance: AppearancePane(store: appearance, openFile: openFile)
-                case .terminal: TerminalSettingsPane(store: appearance, openFile: openFile)
+                case .terminal:
+                    TerminalSettingsPane(store: appearance, openFile: openFile, linesOver: scrollbackOver)
                 case .git: GitPane(store: appearance, openFile: openFile)
                 case .agents: AgentsPane(store: appearance, openFile: openFile)
                 case .databases: DatabasesPane(store: appearance, openFile: openFile)
@@ -259,7 +262,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     init(
         keybindings: KeybindingStore, appearance: AppearanceStore, accounts: AccountStore, agents: AgentStore,
-        plugins: PluginStore, openFile: @escaping (URL) -> Void, newShortcut: @escaping () -> Void
+        plugins: PluginStore, openFile: @escaping (URL) -> Void, newShortcut: @escaping () -> Void,
+        scrollbackOver: @escaping (Int) -> Int
     ) {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: SettingsView.sidebarWidth + SettingsView.detailWidth, height: 620),
@@ -269,7 +273,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let host = NSHostingController(
             rootView: SettingsView(
                 keybindings: keybindings, appearance: appearance, accounts: accounts, agents: agents, plugins: plugins,
-                openFile: openFile, newShortcut: newShortcut, place: place))
+                openFile: openFile, newShortcut: newShortcut, scrollbackOver: scrollbackOver, place: place))
         window.contentViewController = host
         window.title = "Settings"
         window.titleVisibility = .hidden

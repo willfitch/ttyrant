@@ -875,8 +875,11 @@ public final class Buffer {
         self.scrollback = scrollback
         self.defaultBidiState = bidiState
         
-        let len = hasScrollback ? (scrollback ?? 0) + rows : rows
+        // TTYrant: a buffer without a limit starts small.
+        let isUnlimited = scrollback == TerminalOptions.unlimitedScrollback
+        let len = isUnlimited ? rows + Buffer.unlimitedStartSlots : hasScrollback ? (scrollback ?? 0) + rows : rows
         _lines = CircularBufferLineList (maxLength: len)
+        _lines.isUnlimited = isUnlimited
         // Must precede setupLinesCallbacks: attaching a line stamps `selfRef`.
         selfRef = BufferRef (self)
         setupLinesCallbacks()
@@ -902,8 +905,14 @@ public final class Buffer {
 #endif
 
 
+    /// TTYrant: the slots a list without a limit starts with, and goes back to
+    /// when it is cleared.
+    static let unlimitedStartSlots = 1_000
+
     public func getCorrectBufferLength (_ rows: Int) -> Int
     {
+        // TTYrant: what an empty buffer without a limit needs.
+        if lines.isUnlimited { return rows + Buffer.unlimitedStartSlots }
         if hasScrollback {
             let correct = rows + (scrollback ?? 0)
             return correct > Int32.max ? Int (Int32.max) : correct
@@ -1067,7 +1076,8 @@ public final class Buffer {
         let savedColumns = savedPendingWrap ? savedX + 1 : savedX
         marginLeft = 0
         marginRight = newCols - 1
-        let newMaxLength = getCorrectBufferLength(newRows)
+        // TTYrant: without a limit, what the list has already grown to stays.
+        let newMaxLength = max (getCorrectBufferLength(newRows), lines.isUnlimited ? lines.maxLength : 0)
         if newMaxLength > lines.maxLength {
             lines.maxLength = newMaxLength
         }
@@ -1212,8 +1222,10 @@ public final class Buffer {
     {
         self.scrollback = newScrollback
         self.hasScrollback = newScrollback != nil
+        // TTYrant: without a limit the list keeps the slots it has.
+        lines.isUnlimited = newScrollback == TerminalOptions.unlimitedScrollback
         
-        let newMaxLength = getCorrectBufferLength(rows)
+        let newMaxLength = max (getCorrectBufferLength(rows), lines.isUnlimited ? lines.maxLength : 0)
         let oldMaxLength = lines.maxLength
         
         if newMaxLength != oldMaxLength {
@@ -1785,12 +1797,13 @@ public final class Buffer {
             }
             let linesToAdd = destLineLengths.count - wrappedLines.count
 
+            // TTYrant: `limit` for `maxLength` here and below: without a limit, none are trimmed.
             var trimmedLines: Int
             if yBase == 0 && self.y != lines.count - 1 {
                 // If the top section of the buffer is not yet filled
-                trimmedLines = max (0, self.y - lines.maxLength + linesToAdd)
+                trimmedLines = max (0, self.y - lines.limit + linesToAdd)
             } else {
-                trimmedLines = max (0, lines.count - lines.maxLength + linesToAdd)
+                trimmedLines = max (0, lines.count - lines.limit + linesToAdd)
             }
 
             // Add the new lines
@@ -1874,7 +1887,7 @@ public final class Buffer {
                     }
                 } else {
                     // Ensure ybase does not exceed its maximum value
-                    if yBase < min (lines.maxLength, lines.count + countToInsert) - newRows {
+                    if yBase < min (lines.limit, lines.count + countToInsert) - newRows {
                         if yBase == yDisp {
                             yDisp += 1
                         }
@@ -1908,6 +1921,7 @@ public final class Buffer {
             }
 
             let originalLinesLength = lines.count
+            lines.makeRoom (for: lines.count + countToInsert) // TTYrant
 
             var originalLineIndex = originalLinesLength - 1
             var nextToInsertIndex = 0

@@ -432,6 +432,9 @@ public struct TerminalOptions: Sendable {
     public var screenReaderMode: Bool
     /// Size of the scrollback buffer, defaults to 500 lines
     public var scrollback: Int
+    /// TTYrant: the `scrollback` that never drops a line. Upstream has none:
+    /// there, no scrollback given (nil) means that nothing is kept.
+    public static let unlimitedScrollback = Int.max
     /// Default size of the tabs, defaults to 8
     public var tabStopWidth: Int
     /// Whether to report that sixel support is present

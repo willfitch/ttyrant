@@ -215,7 +215,7 @@ final class TerminalPane: NSObject, Pane, TerminalEngineDelegate {
         engine.setCursor(appearance.terminalCursor)
         engine.setDrawsBoldText(appearance.terminalFont.bold)
         engine.setCopiesOnSelect(appearance.copyOnSelect)
-        engine.setScrollback(appearance.scrollbackLines)
+        engine.setScrollback(appearance.scrollbackLimit)
         padded.edgeColor = background
     }
 

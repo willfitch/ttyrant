@@ -319,7 +319,7 @@ import TerminalEngine
         #expect(window.firstResponder === engine.view)
     }
 
-    private func engine(width: CGFloat = 600, scrollback: Int = 1_000) -> SwiftTermEngine {
+    private func engine(width: CGFloat = 600, scrollback: Int? = 1_000) -> SwiftTermEngine {
         let engine = SwiftTermEngine()
         engine.setScrollback(scrollback)
         engine.view.setFrameSize(NSSize(width: width, height: 200))
@@ -621,6 +621,120 @@ import TerminalEngine
         #expect(after.first == "new 699" && after.contains("new 450") && !after.contains { $0.hasPrefix("line") })
         engine.view.setFrameSize(NSSize(width: 300, height: 400))
         #expect(engine.lineReader()().contains { $0.text == "new 699" })
+    }
+
+    private func slots(_ engine: SwiftTermEngine) throws -> Int {
+        try #require(engine.view as? TerminalView).withTerminal { $0.normalBuffer.lines.maxLength }
+    }
+
+    /// The same output and resizes, in one without a limit and in one whose
+    /// limit is never reached: the list grows in the middle of each kind of
+    /// change, and must come out the same.
+    @Test func anUnlimitedScrollbackDropsNothing() throws {
+        let unlimited = engine(scrollback: nil), roomy = engine(scrollback: 60_000)
+        func same(_ step: Comment, _ change: (SwiftTermEngine) -> Void) {
+            change(unlimited)
+            change(roomy)
+            let lines = unlimited.lineReader()()
+            #expect(lines == roomy.lineReader()(), step)
+            #expect(lines.contains { $0.text == "line 0" }, step)
+        }
+        let long = String(repeating: "word ", count: 30)
+        same("output") { feed($0, (0..<4_000).map { $0 % 3 == 0 ? "line \($0)" : "line \($0) \(long)" }) }
+        same("narrower") { $0.view.setFrameSize(NSSize(width: 200, height: 200)) }
+        same("wider") { $0.view.setFrameSize(NSSize(width: 900, height: 200)) }
+        same("taller") { $0.view.setFrameSize(NSSize(width: 900, height: 900)) }
+        // Lines that leave a region at the top of the screen are put in above the rest.
+        same("a region") { engine in
+            engine.feed(ArraySlice("\u{1b}[1;5r\u{1b}[5;1H".utf8))
+            feed(engine, (0..<9_000).map { "region \($0)" })
+            engine.feed(ArraySlice("\u{1b}[r\u{1b}[99;1H\r\n".utf8))
+        }
+        same("a full-screen program") { engine in
+            engine.feed(ArraySlice("\u{1b}[?1049h\u{1b}[Hfull screen".utf8))
+            engine.view.setFrameSize(NSSize(width: 300, height: 300))
+            engine.feed(ArraySlice("\u{1b}[?1049l".utf8))
+        }
+        #expect(try slots(unlimited) > 13_000)
+    }
+
+    @Test func theScrollbackCanBeMadeUnlimitedAndLimitedAgain() throws {
+        let engine = engine(scrollback: 300)
+        feed(engine, (0..<700).map { "line \($0)" })
+        engine.setScrollback(nil)
+        feed(engine, (700..<3_000).map { "line \($0)" })
+        var texts = Set(engine.lineReader()().map(\.text))
+        #expect(!texts.contains("line 300") && (500..<3_000).allSatisfy { texts.contains("line \($0)") })
+
+        engine.setScrollback(100)
+        texts = Set(engine.lineReader()().map(\.text))
+        #expect(texts.contains("line 2999") && !texts.contains("line 2800"))
+        feed(engine, (3_000..<4_000).map { "line \($0)" })
+        #expect(engine.lineReader()().count < 200)
+    }
+
+    /// The count that the question about dropping lines gives is what goes.
+    @Test func theScrollbackCountIsWhatALimitDrops() throws {
+        let engine = engine(scrollback: nil)
+        feed(engine, (0..<2_000).map { "line \($0)" })
+        // The lines behind a full-screen program count too.
+        engine.feed(ArraySlice("\u{1b}[?1049h".utf8))
+        let before = engine.scrollbackCount
+        #expect(before > 1_900)
+        engine.setScrollback(500)
+        #expect(engine.scrollbackCount == 500)
+        engine.clear()
+        engine.feed(ArraySlice("\u{1b}[?1049l\u{1b}[3J".utf8))
+        #expect(engine.scrollbackCount == 0)
+    }
+
+    /// Clearing gives the slots back too, and a reset does not bring a limit.
+    @Test(arguments: ["\u{1b}[3J\u{1b}[H\u{1b}[2J", "\u{1b}c"])
+    func anUnlimitedScrollbackStaysSoAfterItIsCleared(by sequence: String) throws {
+        let engine = engine(scrollback: nil)
+        for round in ["first", "second"] {
+            feed(engine, (0..<5_000).map { "\(round) \($0)" })
+            #expect(engine.lineReader()().contains { $0.text == "\(round) 0" })
+            #expect(try slots(engine) > 5_000)
+            engine.feed(ArraySlice(sequence.utf8))
+            #expect(try slots(engine) < 1_200)
+            #expect(engine.lineReader()().allSatisfy { $0.text.isEmpty })
+        }
+    }
+
+    /// A line is ruled out by its cells before its text is made. That
+    /// must find as many as a search of every line's text.
+    @Test func findRulesOutNoLineThatHasTheTerm() throws {
+        let engine = engine(width: 200, scrollback: nil)
+        let view = try #require(engine.view as? TerminalView)
+        feed(engine, [
+            "plain needle", "NEEDLE in capitals", "\u{1b}[44m\u{1b}[Kneedle on blue\u{1b}[0m", "gap\u{1b}[10Cneedle",
+            String(repeating: "x", count: view.withTerminal { $0.cols } - 3) + "needle over the edge", "", "need le",
+            "é needle after an accent", "日本 needle after wide ones", "🙂needle", "e\u{301}needle", "\u{212A}elvin", "kelvin",
+        ])
+        for term in ["needle", "Needle", "gap  ", "e o", "kelvin", "é", "日本 n", "absent", " ", "needle over the edge"] {
+            for caseSensitive in [false, true] {
+                let (found, expected) = view.withTerminal { terminal in
+                    let cache = SearchLineCache(terminal: terminal), lines = terminal.normalBuffer.lines
+                    var expected = 0
+                    for row in 0..<lines.count where !lines[row].isWrapped {
+                        let text = cache.translateBufferLineToStringWithWrap(lineIndex: row, trimRight: true).lineAsString
+                        var rest = text.startIndex
+                        while let match = text.range(
+                            of: term, options: caseSensitive ? [] : .caseInsensitive, range: rest..<text.endIndex)
+                        {
+                            expected += 1
+                            rest = match.upperBound
+                        }
+                    }
+                    let found = SearchEngine(terminal: terminal, lineCache: cache).findAll(
+                        term: term, searchOptions: SearchOptions(caseSensitive: caseSensitive), limit: 10_000)
+                    return (found.count, expected)
+                }
+                #expect(found == expected, "\(term), \(caseSensitive)")
+                #expect((found == 0) == (term == "absent" || term == "Needle" && caseSensitive), "\(term), \(caseSensitive)")
+            }
+        }
     }
 
     /// Reading while output floods in on another thread.

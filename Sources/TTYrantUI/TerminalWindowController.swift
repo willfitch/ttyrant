@@ -2585,6 +2585,11 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
             + layout.workspaces.filter { $0.id != layout.selectedWorkspace }
     }
 
+    /// How many lines the window's terminals would drop if each kept `limit`.
+    func scrollbackLines(over limit: Int) -> Int {
+        panes.values.reduce(0) { $0 + max(0, (($1 as? TerminalPane)?.engine.scrollbackCount ?? 0) - limit) }
+    }
+
     /// Every terminal pane of the window for the search, the active one first.
     func searchableTerminals() -> [SearchableTerminal] {
         let active = layout.selected?.activePane
