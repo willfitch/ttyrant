@@ -120,7 +120,7 @@ private let sixteen = "[" + Array(repeating: ##""#abcdef""##, count: 16).joined(
         #expect((try? library.theme(importing: unnamed, from: "sea"))?.name == "sea")
     }
 
-    @Test func aThemeOfTheUsersOwnNeedsBothHalves() {
+    @Test func aThemeOfTheUsersOwnNeedsWholeHalves() {
         let half = ##"{"foreground": "#FFFFFF", "background": "#101010", "ansi": \##(sixteen)}"##
         let whole = ThemeLibrary(files: ["sea": json(#"{"name": "Sea", "dark": \#(half), "light": \#(half)}"#)])
         #expect(whole.problems.isEmpty)
@@ -129,7 +129,7 @@ private let sixteen = "[" + Array(repeating: ##""#abcdef""##, count: 16).joined(
         #expect(whole.theme("sea")?.dark.panelBackground == "#101010")
 
         for bad in [
-            #"{"dark": \#(half)}"#, #"{"dark": \#(half), "light": {}}"#, "[]", "{",
+            #"{"name": "Sea"}"#, #"{"dark": \#(half), "light": {}}"#, #"{"dark": \#(half), "light": 1}"#, "[]", "{",
             ##"{"dark": {"usageColors": ["#000000"], \##(half.dropFirst()), "light": \##(half)}"##,
             ##"{"dark": \##(half), "light": {"foreground": "teal", "background": "#ffffff", "ansi": \##(sixteen)}}"##,
             ##"{"dark": \##(half), "light": {"foreground": "#000000", "background": "#ffffff", "ansi": ["#000000"]}}"##,
@@ -142,6 +142,29 @@ private let sixteen = "[" + Array(repeating: ##""#abcdef""##, count: 16).joined(
             #expect(ThemeLibrary(files: ["sea": json(bad)], previous: whole).theme("sea") == whole.theme("sea"))
         }
         #expect(ThemeLibrary(files: [:], previous: whole).theme("sea") == nil)
+    }
+
+    @Test(arguments: ["dark", "light"])
+    func aThemeWithOneHalfLooksTheSameInBothModes(name: String) throws {
+        let file = json(##"{"name": "Sea", "\##(name)": {"foreground": "#ffffff", "background": "#101010", "ansi": \##(sixteen)}}"##)
+        var theme = try #require(ThemeLibrary(files: ["sea": file]).theme("sea"))
+        #expect(theme.onlyHalf?.rawValue == name)
+        // A change made in either mode is a change to its only colors.
+        theme.dark.foreground = "#eeeeee"
+        theme.light.background = "#202020"
+        #expect(theme.dark == theme.light && theme.dark.foreground == "#eeeeee" && theme.dark.background == "#202020")
+
+        let data = try #require(theme.encoded())
+        let object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(Set(object.keys) == ["name", name])
+        #expect(ThemeLibrary(files: ["sea": data]).theme("sea") == theme)
+
+        let only = theme.dark
+        theme.addMissingHalf()
+        #expect(theme.onlyHalf == nil)
+        #expect(theme.dark == (name == "dark" ? only : Theme.standard.dark))
+        #expect(theme.light == (name == "light" ? only : Theme.standard.light))
+        #expect(ThemeLibrary(files: ["sea": try #require(theme.encoded())]).theme("sea") == theme)
     }
 
     @Test func theSystemPicksTheHalf() {

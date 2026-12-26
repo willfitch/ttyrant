@@ -1,6 +1,6 @@
 /// A named look for the whole window: the app's border and panels, and what a
-/// terminal is drawn in. Every theme has a dark and a light half, so it can
-/// follow the system. The config file picks one with `colors.theme`; a change
+/// terminal is drawn in. A theme with a dark and a light half follows the
+/// system; one with a single half looks the same in both modes. The config file picks one with `colors.theme`; a change
 /// to one is kept in its own file (see `ThemeLibrary`).
 public struct Theme: Equatable, Identifiable, Sendable {
     /// The colors of one half.
@@ -61,11 +61,23 @@ public struct Theme: Equatable, Identifiable, Sendable {
     }
 
     /// The name the config file uses, and the name of the theme's own file.
-    public let id: String
+    public private(set) var id: String
     /// The name the settings window shows.
     public var name: String
-    public var dark: Colors
-    public var light: Colors
+    /// At least one of them is there.
+    private var ownDark: Colors?
+    private var ownLight: Colors?
+    /// What the theme looks like while the system is dark: its only colors
+    /// when it has one half, and a change to them is a change to that half.
+    public var dark: Colors {
+        get { ownDark ?? ownLight! }
+        set { if ownDark == nil { ownLight = newValue } else { ownDark = newValue } }
+    }
+    /// The same while the system is light.
+    public var light: Colors {
+        get { ownLight ?? ownDark! }
+        set { if ownLight == nil { ownDark = newValue } else { ownLight = newValue } }
+    }
     /// How solid the terminals' background is, from 1, solid, down: what is
     /// behind the window shows through it. Text stays as it is.
     public var backgroundOpacity = 1.0
@@ -81,18 +93,37 @@ public struct Theme: Equatable, Identifiable, Sendable {
     public init(id: String, name: String, dark: Colors, light: Colors) {
         self.id = id
         self.name = name
-        self.dark = dark
-        self.light = light
+        ownDark = dark
+        ownLight = light
+    }
+
+    public enum Half: String, Sendable {
+        case dark, light
+    }
+
+    /// A theme with one half, or nil without any.
+    init?(id: String, name: String, dark: Colors?, light: Colors?) {
+        guard dark != nil || light != nil else { return nil }
+        self.id = id
+        self.name = name
+        ownDark = dark
+        ownLight = light
+    }
+
+    /// The half of a theme that has just one.
+    public var onlyHalf: Half? { ownLight == nil ? .dark : ownDark == nil ? .light : nil }
+
+    /// Gives a theme with one half the other, from the standard theme.
+    public mutating func addMissingHalf() {
+        if ownDark == nil { ownDark = Theme.standard.dark }
+        if ownLight == nil { ownLight = Theme.standard.light }
     }
 
     /// The same look under another id and name.
     public func copy(id: String, name: String) -> Theme {
-        var copy = Theme(id: id, name: name, dark: dark, light: light)
-        copy.backgroundOpacity = backgroundOpacity
-        copy.backgroundBlur = backgroundBlur
-        copy.font = font
-        copy.cursorShape = cursorShape
-        copy.cursorBlinks = cursorBlinks
+        var copy = self
+        copy.id = id
+        copy.name = name
         return copy
     }
 

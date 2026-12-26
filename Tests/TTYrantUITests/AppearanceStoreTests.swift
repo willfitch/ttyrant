@@ -73,6 +73,47 @@ import TTYrantKit
         #expect(store.problems.isEmpty)
     }
 
+    @Test func importedThemesAreAddedBesideTheOthersAndTheFirstIsUsed() async throws {
+        let (store, folder) = try store(isDark: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("Nord.json")
+        try Data(##"{"include": "base.json", "colors": {"editor.background": "#2e3440"}}"##.utf8).write(to: file)
+        try Data(##"{"colors": {"editor.foreground": "#d8dee9"}}"##.utf8).write(to: folder.appendingPathComponent("base.json"))
+        let theme = try #require(try await ThemeFile.read(file).first?.theme.get())
+        store.importThemes([theme, theme])
+        store.flush()
+        #expect(store.appearance.theme.name == "Nord 2" && store.appearance.textHex == "#d8dee9")
+        #expect(store.library.theme("nord-3") != nil && store.library.theme("nord") == Theme.builtIn("nord"))
+        #expect(object(store.themesURL.appendingPathComponent("nord-2.json"))?["light"] == nil)
+    }
+
+    @Test func anExtensionIsReadFromItsArchive() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let themes = folder.appendingPathComponent("extension/themes")
+        try FileManager.default.createDirectory(at: themes, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let manifest = #"{"contributes": {"themes": [{"label": "Sea", "path": "./themes/sea [1]*.json"}, {"label": "Gone", "path": "./themes/sea*.json"}]}}"#
+        try Data(manifest.utf8).write(to: folder.appendingPathComponent("extension/package.json"))
+        try Data(##"{"colors": {"editor.background": "#101010", "editor.foreground": "#fff"}}"##.utf8)
+            .write(to: themes.appendingPathComponent("sea [1]*.json"))
+        let zip = Process()
+        zip.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+        zip.currentDirectoryURL = folder
+        zip.arguments = ["-qr", "sea.vsix", "extension"]
+        try zip.run()
+        zip.waitUntilExit()
+
+        let found = try await ThemeFile.read(folder.appendingPathComponent("sea.vsix"))
+        #expect(found.map(\.name) == ["Sea", "Gone"])
+        #expect(try found[0].theme.get().dark.foreground == "#ffffff")
+        // Its path is not taken as a pattern.
+        #expect(throws: ThemeImportProblem.self) { try found[1].theme.get() }
+
+        let broken = folder.appendingPathComponent("broken.vsix")
+        try Data("no".utf8).write(to: broken)
+        await #expect(throws: ThemeImportProblem.self) { try await ThemeFile.read(broken) }
+    }
+
     @Test func anOldConfigFilesColorsMoveToTheThemesFile() throws {
         let (store, folder) = try store(
             config: ##"{"colors": {"theme": "nord", "foreground": "#ffffff"}, "cursor": {"shape": "bar"}}"##)
