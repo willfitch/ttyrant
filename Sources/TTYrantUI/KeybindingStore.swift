@@ -119,6 +119,7 @@ final class AppearanceStore {
         var updated = appearance
         change(&updated)
         guard updated != appearance else { return }
+        updated.fileIsBroken = false
         file?.write(updated.encoded())
         set(updated)
     }

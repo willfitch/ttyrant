@@ -72,6 +72,12 @@ public final class Buffer {
     // old lines.
     var linesTop: Int
 
+    /// TTYrant: changes when the rows above the screen are no longer the ones they
+    /// were, other than by new lines and by the oldest being dropped for them.
+    /// Random at first, so that no two buffers have the same.
+    private(set) var ttyrantEpoch = UInt64.random(in: 0...UInt64.max)
+    func ttyrantStartEpoch () { ttyrantEpoch &+= 1 }
+
     /// Monotonic count of lines that have been trimmed off the top of the
     /// scrollback since this buffer was created or reset. Increments by one
     /// each time output pushes a line out of a full scrollback buffer
@@ -998,6 +1004,7 @@ public final class Buffer {
 
     public func clear ()
     {
+        ttyrantStartEpoch () // TTYrant
         yDisp = 0
         yBase = 0
         xBase = 0
@@ -1067,6 +1074,7 @@ public final class Buffer {
     
     public func resize (newCols : Int, newRows : Int)
     {
+        ttyrantStartEpoch () // TTYrant
         let defaultBlank = PackedCell()
         // A pending wrap counts as the column after the cursor. If the new
         // width has room for that column, the cursor goes there and the wrap
@@ -1211,6 +1219,7 @@ public final class Buffer {
         guard yBase > 0 else {
             return
         }
+        ttyrantStartEpoch () // TTYrant
         let amountToTrim = yBase
         lines.trimStart (count: amountToTrim)
         yBase = 0

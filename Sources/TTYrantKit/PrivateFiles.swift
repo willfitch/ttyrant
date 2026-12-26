@@ -21,6 +21,14 @@ public enum PrivateFiles {
         try restrict(url)
     }
 
+    /// Makes an empty file to write to bit by bit, for its owner alone. One already there is replaced.
+    public static func create(at url: URL) throws -> FileHandle {
+        try? FileManager.default.removeItem(at: url)
+        let descriptor = open(url.path, O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+    }
+
     /// Takes a file or folder from everybody but its owner. The owner's own permissions stay.
     public static func restrict(_ url: URL) throws {
         let attributes = try FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path)

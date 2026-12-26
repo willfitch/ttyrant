@@ -34,6 +34,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let accounts = AccountStore()
     /// The panels every window has, and which of them are off.
     let panels: PanelStore
+    /// What the open terminals show, saved for the next launch when the user wants that.
+    let history: TerminalHistoryStore
+    let historySetting: HistorySetting
+    private var ticksToHistory = 0
     private lazy var settings = SettingsWindowController(
         keybindings: store, appearance: appearanceStore, accounts: accounts, agents: agents, plugins: plugins,
         openFile: { [weak self] url in self?.openInTextEditor(url) },
@@ -70,8 +74,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Tests hand over stores of their own.
     init(
         connections: ConnectionStore, panels: PanelStore = PanelStore(), macros: MacroStore = MacroStore(fileURL: nil),
-        plugins: PluginStore = PluginStore(), agents: AgentStore? = nil
+        plugins: PluginStore = PluginStore(), agents: AgentStore? = nil,
+        history: TerminalHistoryStore = TerminalHistoryStore()
     ) {
+        self.history = history
+        historySetting = HistorySetting(store: history)
         self.connections = connections
         self.macros = macros
         self.panels = panels
@@ -104,6 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             for controller in controllers { controller.apply(appearance) }
             applyDatabaseIdleTime()
+            if historySetting.changed(to: appearance) { saveHistory(quitting: false) }
             agents.pullWatch.isOn = appearance.agentTellsPullRequestNews
             // Turned off, a plugin that runs must not keep the token.
             if gitHubFellBack != appearance.gitHubFallsBackToCLI {
@@ -189,7 +197,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         TerminalPane.beforeStart = { [weak self] in self?.integration.check() }
         // Open as the app was when it quit. The session files name the panes
         // of that run; the panes about to start will write their own.
+        historySetting.start(with: appearance)
         let state = stateToRestore()
+        // One a newer build wrote, for example. Its panes are not known then.
+        let windowsAreUnread = state == nil && FileManager.default.fileExists(atPath: SavedState.standardURL.path)
         // Marked as not quit before any of it is opened: if restoring is
         // what brings the app down, the next launch asks first.
         if var marked = state {
@@ -200,12 +211,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         lastDocks = state?.lastDocks
         let restored = (state?.windows ?? []).filter { restoreWindow($0) }
         if restored.isEmpty { openWindow() }
+        TerminalPane.didClose = { [history] in history.remove($0.rawValue.uuidString) }
+        if !historySetting.isOn {
+            history.removeAll()
+        } else if !windowsAreUnread {
+            history.keep(only: Set(controllers.flatMap { $0.layout.panes.map(\.rawValue.uuidString) }))
+        }
         // From here on the state is kept while running, so that a crash or
         // a kill costs a few seconds of changes and not the whole session.
         let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.saveState(quitting: false)
+                self.ticksToHistory += 1
+                if self.ticksToHistory % 6 == 0 { self.saveHistory(quitting: false) }
                 self.integration.check()
                 self.reportIntegrationProblem()
                 self.agents.look(atPanesRunningClaude: self.controllers.flatMap(\.panesRunningClaude))
@@ -306,6 +325,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         agents.saveNow(synchronously: true)
         saveState(quitting: true)
+        saveHistory(quitting: true)
         appearanceStore.flush()
         connections.stop()
         macros.stop()
@@ -327,6 +347,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             source.setEventHandler { [weak self] in
                 MainActor.assumeIsolated {
                     self?.saveState(quitting: true)
+                    self?.saveHistory(quitting: true)
                     self?.plugins.stopForQuit()
                 }
                 exit(0)
@@ -361,6 +382,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Saves what is new in the terminals, every 30 seconds and at the quit.
+    private func saveHistory(quitting: Bool) {
+        let sources = historySetting.isOn ? controllers.flatMap(\.historySources) : []
+        if quitting { historySetting.quit(saving: sources) } else { history.save(sources) }
+    }
+
     /// The state to open with. After a crash or a kill the user is asked
     /// first: should restoring be what brings the app down, there has to be
     /// a way to start without it. A state that is turned down is kept
@@ -375,6 +402,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             detail += " when they were last saved, at \(saved.formatted(date: .omitted, time: .standard))"
         }
         detail += ". Restoring brings them back with their directories and Claude sessions."
+        let panes = state.windows.flatMap { $0.layout.panes.map(\.rawValue.uuidString) }
+        if historySetting.isOn, history.hasHistory(ofAny: panes) {
+            detail += " Start Fresh deletes the saved history of these terminals."
+        }
         let alert = NSAlert.ttyrant()
         alert.messageText = "TTYrant did not quit last time."
         alert.informativeText = detail
@@ -382,6 +413,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: "Start Fresh")
         ShellIntegration.standard.log("launch after no quit, tabs=\(tabs)")
         NSApp.activate(ignoringOtherApps: true)
+        // Once more with the dialog up, as in `bringToFront`: this early in the
+        // launch the first is turned down, and the dialog stays behind other apps.
+        RunLoop.main.perform(inModes: [.modalPanel]) {
+            MainActor.assumeIsolated {
+                NSApp.activate(ignoringOtherApps: true)
+                alert.window.makeKeyAndOrderFront(nil)
+            }
+        }
         guard alert.runModal() != .alertFirstButtonReturn else { return state }
         let aside = url.deletingLastPathComponent().appendingPathComponent("state.unrestored.json")
         try? FileManager.default.removeItem(at: aside)

@@ -53,6 +53,10 @@ upstream has no public API for.
   the whole history, are spaced out by its length.
 - Find skips plain ASCII lines that can't have the term without making their
   text (`TTYrantQuickFind.swift`). Upstream takes 5 seconds for a million lines.
+- The main screen's text can be read with its colors, bit by bit while the
+  terminal works: `TerminalView.ttyrantHistoryReader()` and
+  `ttyrantTranscript(maxLines:beforePrompt:)`, in `Mac/TTYrantHistory.swift`.
+  `Buffer.ttyrantEpoch` says when the rows read before have changed.
 - A sideways swipe reaches a program that asked for the mouse, as wheel left and
   right, with each gesture held to one axis (`Mac/TTYrantWheelAxis.swift`).
   Upstream ignores sideways travel on the Mac.
