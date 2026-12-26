@@ -318,6 +318,27 @@ import TTYrantKit
         #expect(model.shown?.problem?.message == "This ticket is not there anymore, or you can no longer see it.")
     }
 
+    @Test func aTicketWithoutASignInIsReadOnceThereIsOne() async throws {
+        let platform = Platform()
+        let model = open(platform)
+        model.finder.signInTrouble = { _ in SignInTrouble() }
+        let signedOut = TicketStanding(.signedOut, message: "Sign in.")
+        model.show(Self.listed("A-1"))
+        await platform.answer(.success(TicketAnswer(standing: signedOut)), .success(TicketComments(standing: signedOut)))
+        await waitUntil { !model.isLoading }
+        #expect(model.shown?.problem?.message == "The GitHub sign-in could not be read from the Keychain.")
+        #expect(model.shown?.commentsProblem == model.shown?.problem)
+
+        model.finder.signInTrouble = { _ in nil }
+        model.pluginsReady()
+        await platform.answer(.success(TicketAnswer(ticket: Self.ticket("A-1"))), .success(TicketComments()))
+        await waitUntil { !model.isLoading }
+        #expect(model.shown?.ticket != nil && model.shown?.problem == nil && model.shown?.commentsProblem == nil)
+        // Nothing was missing, so another change reads nothing.
+        model.pluginsReady()
+        #expect(!model.isLoading)
+    }
+
     @Test func aPluginThatIsStartingIsNotSaidToBeOff() async throws {
         let platform = Platform()
         platform.isOn = false

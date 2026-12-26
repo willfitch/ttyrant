@@ -421,7 +421,9 @@ struct AgentDetailBody: View {
                         PullRequestList(pulls: pulls.earlier, mark: mark) { removePull($0, true) }
                             .id("earlier \(agent.paneID) \(agent.sessionID ?? "")")
                     }
-                    if let gitHubNote {
+                    if gitHubNote != nil, let trouble = store.signInTrouble() {
+                        SignInTroubleNote(trouble: trouble, dismiss: dismissGitHubNote)
+                    } else if let gitHubNote {
                         GitHubNote(
                             standing: gitHubNote, signIn: store.showSignIn, hasPulls: !pulls.isEmpty,
                             isChecking: isCheckingGitHub, check: checkGitHub, dismiss: dismissGitHubNote)

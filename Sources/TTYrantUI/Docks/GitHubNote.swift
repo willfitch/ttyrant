@@ -80,6 +80,34 @@ struct AccessNote: View {
     }
 }
 
+/// Says that the sign-in to GitHub could not be read, and offers what to do about it.
+struct SignInTroubleNote: View {
+    let trouble: SignInTrouble
+    /// Nil where it stays for as long as it is so.
+    var dismiss: (() -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text([trouble.message, trouble.detail].compactMap(\.self).joined(separator: " "))
+                    .foregroundStyle(Color.part(.secondaryText))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if let dismiss { PanelHeaderButton(icon: .dismiss, help: "Dismiss", action: dismiss) }
+            }
+            HStack(spacing: 8) {
+                Button("Try Again", action: trouble.tryAgain).help("Read the sign-in from the Keychain again")
+                if let useCLI = trouble.useCLI {
+                    Button("Use GitHub CLI", action: useCLI)
+                        .help("Use the account the GitHub CLI is signed in to until TTYrant quits, also to comment and to move tickets")
+                }
+            }
+            .disabled(trouble.isBusy)
+        }
+        .textSelection(.disabled)
+    }
+}
+
 /// A command to run in a terminal; a click copies it.
 struct CopyableCommand: View {
     let command: String

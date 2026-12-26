@@ -4,6 +4,19 @@ import GitHubAPI
 import Observation
 import TTYrantKit
 
+/// The app's sign-in to GitHub could not be read, and what the user can do about it.
+struct SignInTrouble {
+    let message = AccountError.unreadable.localizedDescription
+    /// What came of using the GitHub CLI's sign-in instead.
+    var detail: String?
+    /// It is being read again.
+    var isBusy = false
+    /// Reads it again, for which macOS may ask the user.
+    var tryAgain: () -> Void = {}
+    /// Uses the GitHub CLI's sign-in until the app quits; nil once that had none to give.
+    var useCLI: (() -> Void)?
+}
+
 /// The accounts the user signs in to, as Settings shows them.
 ///
 /// Nothing is read from the Keychain until it is asked for, so a launch
@@ -25,6 +38,13 @@ final class AccountStore {
     /// What went wrong last, for the user.
     var problem: String? { failure?.localizedDescription }
     private(set) var failure: AccountError?
+    /// There may be a sign-in in the Keychain, which did not give it.
+    private(set) var isUnreadable = false
+    /// The user chose the GitHub CLI's sign-in in place of one that cannot be
+    /// read. Not saved: it may be another account's.
+    private(set) var usesCLIInstead = false
+    /// The user chose it, and there was none.
+    private var cliHasNone = false
     /// The organizations that kept TTYrant out since it was opened, the last
     /// refusal of each, by name.
     private(set) var refusals: [GitHubRefusal] = []
@@ -57,16 +77,41 @@ final class AccountStore {
 
     /// What to call GitHub with; nil when there is nothing. The GitHub CLI's
     /// is used only by those who are not signed in here: when a sign-in has
-    /// expired, another account must not take its place unseen.
+    /// expired or cannot be read, another account must not take its place unseen.
     func token() async -> String? {
         await listen()
         do {
-            return try await account.token()
+            let token = try await account.token()
+            isUnreadable = false
+            return token
         } catch AccountError.signedOut {
+            isUnreadable = false
             return await cliToken()
+        } catch AccountError.unreadable {
+            isUnreadable = true
+            return usesCLIInstead ? await cliToken() : nil
         } catch {
             return nil
         }
+    }
+
+    /// Nil while there is a sign-in to use, or none was missed.
+    var trouble: SignInTrouble? {
+        guard isUnreadable, !usesCLIInstead else { return nil }
+        return SignInTrouble(
+            detail: cliHasNone ? "The GitHub CLI is not signed in either." : nil, isBusy: work != nil,
+            tryAgain: { Task { await self.checkAgain() } },
+            useCLI: cliHasNone ? nil : { Task { await self.useCLIInstead() } })
+    }
+
+    /// At the user's word only.
+    func useCLIInstead() async {
+        guard await cliToken() != nil else {
+            cliHasNone = true
+            return
+        }
+        usesCLIInstead = true
+        onTokenChanged()
     }
 
     struct Tokens: Equatable {
@@ -119,7 +164,10 @@ final class AccountStore {
             Use(text: "The sign-in as \(login) has expired or was revoked.", isProblem: true, needsSignIn: true)
         case .signedOut where cli == .ready: Use(text: "Uses the GitHub CLI's sign-in", needsSignIn: true)
         case .signedOut: Use(text: "Not signed in", needsSignIn: true)
-        case nil: Use(text: work == nil ? "Unknown" : "Checking…")
+        case nil where work != nil: Use(text: "Checking…")
+        case nil where isUnreadable && usesCLIInstead: Use(text: "Uses the GitHub CLI's sign-in until TTYrant quits")
+        case nil where isUnreadable: Use(text: AccountError.unreadable.localizedDescription, isProblem: true)
+        case nil: Use(text: "Unknown")
         }
     }
 
@@ -135,6 +183,8 @@ final class AccountStore {
     func checkAgain() async {
         guard work == nil else { return }
         refusals = []
+        // The user may have signed in to it since.
+        cliHasNone = false
         await check()
         onTokenChanged()
     }
@@ -172,8 +222,11 @@ final class AccountStore {
     private func read() async {
         reads += 1
         let mine = reads
-        let standing = try? await account.known()
+        let known: Result<GitHubAccount.Standing, any Error>
+        do { known = .success(try await account.known()) } catch { known = .failure(error) }
         guard mine == reads else { return }
+        let standing = try? known.get()
+        isUnreadable = standing == nil
         // What one user is kept out of says nothing of another.
         if let gitHub, gitHub != standing { refusals = [] }
         gitHub = standing

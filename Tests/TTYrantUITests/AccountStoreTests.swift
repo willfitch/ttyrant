@@ -8,9 +8,15 @@ import TTYrantKit
 
 /// A Keychain in memory.
 private final class MemoryVault: AccountVault {
+    private struct Refused: Error {}
     private let data: OSAllocatedUnfairLock<Data?>
+    private let refuses = OSAllocatedUnfairLock(initialState: false)
     init(_ text: String? = nil) { data = OSAllocatedUnfairLock(initialState: text.map { Data($0.utf8) }) }
-    func read() throws -> Data? { data.withLock { $0 } }
+    func refuse(_ refuses: Bool) { self.refuses.withLock { $0 = refuses } }
+    func read() throws -> Data? {
+        if refuses.withLock({ $0 }) { throw Refused() }
+        return data.withLock { $0 }
+    }
     func write(_ new: Data?) throws { data.withLock { $0 = new } }
 }
 
@@ -100,15 +106,79 @@ struct AccountStoreTests {
         #expect(try vault.read() == nil)
     }
 
-    /// The GitHub CLI may be signed in to another account.
-    @Test func theGitHubCLIsTokenIsOnlyForThoseWhoAreNotSignedIn() async throws {
+    /// A `gh` that gives a token, and the folder it is in.
+    private func signedInCLI() throws -> (GitHubCLI, URL) {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("account-gh-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
         let tool = folder.appendingPathComponent("gh")
         try Data("#!/bin/sh\necho from-gh\n".utf8).write(to: tool)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
-        let cli = GitHubCLI(places: [folder.path])
+        return (GitHubCLI(places: [folder.path]), folder)
+    }
+
+    @Test func aSignInThatCannotBeReadIsSaidAndCanBeReadLater() async throws {
+        let (cli, folder) = try signedInCLI()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let vault = MemoryVault(Self.signedIn)
+        vault.refuse(true)
+        let store = store(vault, cli: cli)
+        // Not known before anybody asked, as a launch reads nothing.
+        #expect(store.trouble == nil)
+        // The GitHub CLI has one, and is not used unasked.
+        #expect(await store.tokens(withFallback: true) == nil)
+        #expect(store.trouble?.message == "The GitHub sign-in could not be read from the Keychain.")
+        #expect(store.use(with: .ready).isProblem)
+
+        // Denied once more.
+        await store.checkAgain()
+        #expect(store.trouble != nil)
+        #expect(await store.token() == nil)
+
+        vault.refuse(false)
+        var isTold = false
+        store.onTokenChanged = { isTold = true }
+        let trouble = try #require(store.trouble)
+        trouble.tryAgain()
+        await waitUntil { store.trouble == nil && store.work == nil && isTold }
+        #expect(store.gitHub == .signedIn(login: "octocat"))
+        #expect(await store.token() == "t")
+    }
+
+    @Test func theGitHubCLIStandsInOnlyWhenTheUserSaysSo() async throws {
+        let (cli, folder) = try signedInCLI()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let vault = MemoryVault(Self.signedIn)
+        vault.refuse(true)
+        let store = store(vault, cli: cli)
+        #expect(await store.token() == nil)
+        var isTold = false
+        store.onTokenChanged = { isTold = true }
+        let useCLI = try #require(store.trouble?.useCLI)
+        useCLI()
+        await waitUntil { isTold }
+        #expect(store.trouble == nil)
+        #expect(await store.token() == "from-gh")
+        #expect(store.use(with: .ready) == .init(text: "Uses the GitHub CLI's sign-in until TTYrant quits"))
+        // The user's own comes first again once it can be read.
+        vault.refuse(false)
+        await store.checkAgain()
+        #expect(await store.token() == "t")
+
+        // Without one there, it says so and does not offer it again until asked to look.
+        vault.refuse(true)
+        let without = self.store(vault)
+        #expect(await without.token() == nil)
+        await without.useCLIInstead()
+        #expect(without.trouble?.detail == "The GitHub CLI is not signed in either.")
+        #expect(without.trouble?.useCLI == nil)
+        await without.checkAgain()
+        #expect(without.trouble?.detail == nil && without.trouble?.useCLI != nil)
+    }
+
+    /// The GitHub CLI may be signed in to another account.
+    @Test func theGitHubCLIsTokenIsOnlyForThoseWhoAreNotSignedIn() async throws {
+        let (cli, folder) = try signedInCLI()
+        defer { try? FileManager.default.removeItem(at: folder) }
 
         let signedIn = store(MemoryVault(Self.signedIn), cli: cli)
         #expect(await signedIn.token() == "t")

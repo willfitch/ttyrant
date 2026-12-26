@@ -27,9 +27,15 @@ struct TicketsBlock: View {
             }
         } content: {
             if isAdding {
-                TicketField(finder: finder) { await finder.add(pasted: $0, pane: agent.paneID) } close: { isAdding = false }
-                    // Room under the heading's button.
-                    .padding(.top, 4)
+                TicketField(finder: finder, linked: agent.tickets.count) {
+                    await finder.add(pasted: $0, pane: agent.paneID)
+                } close: {
+                    isAdding = false
+                }
+                // Room under the heading's button.
+                .padding(.top, 4)
+                // Why it was not added, where the user is looking.
+                note
             }
             ForEach(agent.tickets) { ticket in
                 TicketRow(ticket: ticket, mark: finder.mark(ticket.plugin), show: { show(ticket) }, remove: { remove(ticket, earlier: false) })
@@ -40,9 +46,7 @@ struct TicketsBlock: View {
                     remove: { remove($0, earlier: false) })
             }
             earlier
-            if let note = finder.note(for: agent) {
-                AccessNote(message: note.message ?? "", page: note.url.flatMap(URL.init(string:))) { finder.dismiss(note) }
-            }
+            if !isAdding { note }
         }
         // Kept current while it is on screen.
         .task {
@@ -50,6 +54,16 @@ struct TicketsBlock: View {
                 finder.retry(pane: agent.paneID)
                 finder.refresh(pane: agent.paneID)
                 try? await Task.sleep(for: .seconds(60))
+            }
+        }
+    }
+
+    @ViewBuilder private var note: some View {
+        if let note = finder.note(for: agent) {
+            if let trouble = store.signInTrouble(), trouble.message == note.message {
+                SignInTroubleNote(trouble: trouble) { finder.dismiss(note) }
+            } else {
+                AccessNote(message: note.message ?? "", page: note.url.flatMap(URL.init(string:))) { finder.dismiss(note) }
             }
         }
     }
@@ -87,11 +101,12 @@ struct TicketsBlock: View {
 /// Where the user pastes a ticket.
 private struct TicketField: View {
     let finder: TicketFinder
-    /// Gives what went wrong.
-    let add: (String) async -> String?
+    /// How many tickets the session works on.
+    let linked: Int
+    let add: (String) async -> TicketFinder.AddProblem?
     let close: () -> Void
     @State private var text = ""
-    @State private var problem: String?
+    @State private var problem: TicketFinder.AddProblem?
     /// Who would be asked for the text; nil until that is known.
     @State private var takers: [TicketFinder.Taker]?
     @State private var isBusy = false
@@ -106,8 +121,10 @@ private struct TicketField: View {
                 .onSubmit(submit)
                 .onExitCommand(perform: close)
                 .onChange(of: text) { problem = nil }
+                // What waited was looked up.
+                .onChange(of: linked) { if $1 > $0, problem?.isWaiting == true { close() } }
             if let problem {
-                Text(problem)
+                Text(problem.message)
                     .foregroundStyle(Color.part(.warning))
                     .fixedSize(horizontal: false, vertical: true)
             } else if let takers {
@@ -125,6 +142,7 @@ private struct TicketField: View {
     private func submit() {
         guard !isBusy, !text.allSatisfy(\.isWhitespace) else { return }
         isBusy = true
+        problem = nil
         Task {
             problem = await add(text)
             isBusy = false

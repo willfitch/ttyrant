@@ -12,6 +12,7 @@ final class TicketsPanelModel {
     struct Problem: Equatable {
         var message: String
         var url: String?
+        var needsSignIn = false
     }
 
     /// A comment with its Markdown read, and how deep it is under those it answers.
@@ -143,10 +144,14 @@ final class TicketsPanelModel {
         shown = Known(listed: ticket)
     }
 
-    /// Reads the ticket on show if its plugin could not be asked before.
+    /// Reads the ticket on show if its plugin could not be asked before, or had no sign-in.
     func pluginsReady() {
-        if lacksPlugin, plugin != nil || isLoading { load() }
+        let lackedSignIn = [shown?.problem, shown?.commentsProblem].contains { $0?.needsSignIn == true }
+        if lacksPlugin ? plugin != nil || isLoading : lackedSignIn { load() }
     }
+
+    /// Why there is no sign-in for the ticket on show, though the user is signed in.
+    var signInTrouble: SignInTrouble? { shown.flatMap { finder.signInTrouble($0.listed.plugin) } }
 
     /// Reads the ticket on show again, when that was a while ago or did not work.
     func refresh() {
@@ -185,7 +190,8 @@ final class TicketsPanelModel {
             guard !Task.isCancelled else { return }
             guard let ticket = answer.ticket else {
                 shown?.problem = Self.problem(
-                    answer.standing, otherwise: "This ticket is not there anymore, or you can no longer see it.")
+                    finder.explained(answer.standing, by: plugin.id),
+                    otherwise: "This ticket is not there anymore, or you can no longer see it.")
                 return
             }
             let now = AgentTicket(ticket, plugin: plugin.id, reason: listed.reason)
@@ -212,7 +218,7 @@ final class TicketsPanelModel {
         do {
             let answer = try await read(listed.ticket)
             guard !Task.isCancelled else { return }
-            if let standing = answer.standing, standing.state != .ready {
+            if let standing = finder.explained(answer.standing, by: plugin.id), standing.state != .ready {
                 shown?.commentsProblem = Self.problem(standing, otherwise: "The comments could not be read.")
                 return
             }
@@ -356,7 +362,7 @@ final class TicketsPanelModel {
     }
 
     private static func problem(_ standing: TicketStanding?, otherwise message: String) -> Problem {
-        Problem(message: standing?.message ?? message, url: standing?.url)
+        Problem(message: standing?.message ?? message, url: standing?.url, needsSignIn: standing?.state == .signedOut)
     }
 
     // MARK: Off the main thread
