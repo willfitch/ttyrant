@@ -155,7 +155,7 @@ public extension Grammar {
         ruleStack: StateStackImpl,
         stoppedEarly: Bool
     ) {
-        let initial = stateForTokenizingLine(previousState: previousState)
+        let initial = try stateForTokenizingLine(previousState: previousState)
         // TTYrant: see VENDORED.md.
         capturesInside = 0
         capturesUntil = timeLimit == 0 ? nil : DispatchTime.now().uptimeNanoseconds + UInt64(timeLimit) * 1_000_000
@@ -190,6 +190,18 @@ public extension Grammar {
 }
 
 /// Native port of `vscode-textmate`'s `_tokenizeString` scanner loop.
+/// TTYrant: what the tokenizer found wrong with its own state. It ended the
+/// process there; a caller can leave the line as it is.
+public enum TextMateStateError: Error, Equatable, CustomStringConvertible {
+    case broken(String)
+
+    public var description: String {
+        switch self {
+        case let .broken(what): what
+        }
+    }
+}
+
 public func tokenizeString(
     grammar: Grammar,
     lineText: OnigString,
@@ -252,7 +264,7 @@ public func tokenizeString(
         let hasAdvanced = fullMatch.end > linePosition
 
         if result.matchedRuleID == endRuleID {
-            guard let poppedRule = stack.getRule(grammar) as? BeginEndRule else {
+            guard let poppedRule = (try stack.getRule(grammar)) as? BeginEndRule else {
                 throw TextMateTokenizerError.unexpectedEndRule(stack.ruleID)
             }
 
@@ -286,7 +298,7 @@ public func tokenizeString(
                 return TokenizeStringResult(stack: stack, stoppedEarly: false)
             }
         } else {
-            let rule = grammar.getRule(result.matchedRuleID)
+            let rule = try grammar.getRule(result.matchedRuleID)
             lineTokens.produce(stack, endIndex: fullMatch.start)
 
             let beforePush = stack
@@ -295,7 +307,7 @@ public func tokenizeString(
                 captureIndices: captureIndices
             )
             guard let currentContentScopes = stack.contentNameScopesList else {
-                preconditionFailure("A tokenizing state must carry content scopes.")
+                throw TextMateStateError.broken("A tokenizing state must carry content scopes.")
             }
             let nameScopesList = currentContentScopes.pushAttributed(
                 scopeName,
@@ -345,7 +357,7 @@ public func tokenizeString(
 
                 if !hasAdvanced && beforePush.hasSameRuleAs(stack) {
                     guard let parent = stack.pop() else {
-                        preconditionFailure("A just-pushed state must have a parent.")
+                        throw TextMateStateError.broken("A just-pushed state must have a parent.")
                     }
                     stack = parent
                     lineTokens.produce(stack, endIndex: lineLength)
@@ -385,7 +397,7 @@ public func tokenizeString(
 
                 if !hasAdvanced && beforePush.hasSameRuleAs(stack) {
                     guard let parent = stack.pop() else {
-                        preconditionFailure("A just-pushed state must have a parent.")
+                        throw TextMateStateError.broken("A just-pushed state must have a parent.")
                     }
                     stack = parent
                     lineTokens.produce(stack, endIndex: lineLength)
@@ -393,7 +405,7 @@ public func tokenizeString(
                 }
             } else {
                 guard let matchingRule = rule as? MatchRule else {
-                    preconditionFailure("A scanner emitted a non-match leaf rule.")
+                    throw TextMateStateError.broken("A scanner emitted a non-match leaf rule.")
                 }
                 try handleCaptures(
                     grammar: grammar,
@@ -407,7 +419,7 @@ public func tokenizeString(
                 lineTokens.produce(stack, endIndex: fullMatch.end)
 
                 guard let parent = stack.pop() else {
-                    preconditionFailure("A just-pushed match state must have a parent.")
+                    throw TextMateStateError.broken("A just-pushed match state must have a parent.")
                 }
                 stack = parent
 
@@ -450,7 +462,7 @@ private func checkWhileConditionsForLine(
     var whileRules: [(stack: StateStackImpl, rule: BeginWhileRule)] = []
     var node: StateStackImpl? = stack
     while let current = node {
-        if let rule = current.getRule(grammar) as? BeginWhileRule {
+        if let rule = (try current.getRule(grammar)) as? BeginWhileRule {
             whileRules.append((current, rule))
         }
         node = current.pop()
@@ -473,7 +485,7 @@ private func checkWhileConditionsForLine(
         if let match {
             if match.ruleID != whileRuleID {
                 guard let parent = whileEntry.stack.pop() else {
-                    preconditionFailure("A begin/while state must have a parent.")
+                    throw TextMateStateError.broken("A begin/while state must have a parent.")
                 }
                 stack = parent
                 break
@@ -498,7 +510,7 @@ private func checkWhileConditionsForLine(
             }
         } else {
             guard let parent = whileEntry.stack.pop() else {
-                preconditionFailure("A begin/while state must have a parent.")
+                throw TextMateStateError.broken("A begin/while state must have a parent.")
             }
             stack = parent
             break
@@ -589,7 +601,7 @@ private func matchRule(
     stack: StateStackImpl,
     anchorPosition: Int
 ) throws -> RuleMatchResult? {
-    let rule = stack.getRule(grammar)
+    let rule = try stack.getRule(grammar)
     let prepared = try prepareSearch(
         rule: rule,
         grammar: grammar,
@@ -627,7 +639,7 @@ private func matchInjections(
 
     for injection in injections {
         guard injection.matcher(scopes) else { continue }
-        let rule = grammar.getRule(injection.ruleID)
+        let rule = try grammar.getRule(injection.ruleID)
         let prepared = try prepareSearch(
             rule: rule,
             grammar: grammar,
@@ -804,7 +816,7 @@ private func handleCaptures(
             grammar.capturesInside += 1
             defer { grammar.capturesInside -= 1 }
             guard let contentScopes = stack.contentNameScopesList else {
-                preconditionFailure("A tokenizing state must carry content scopes.")
+                throw TextMateStateError.broken("A tokenizing state must carry content scopes.")
             }
             let scopeName = captureRule.getName(
                 lineText: lineText.content,
@@ -855,7 +867,7 @@ private func handleCaptures(
             guard let base = localStack.last?.scopes
                 ?? stack.contentNameScopesList
             else {
-                preconditionFailure("A tokenizing state must carry content scopes.")
+                throw TextMateStateError.broken("A tokenizing state must carry content scopes.")
             }
             localStack.append(
                 LocalStackElement(

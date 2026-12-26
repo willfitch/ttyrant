@@ -9,6 +9,8 @@ public enum GrammarError: Error, Equatable, CustomStringConvertible {
     case unreadable(String)
     /// Its rules go deeper into each other than any real grammar's.
     case tooDeep
+    /// A rule lists more rules, through those it lists, than any real grammar's.
+    case tooWide
     /// A rule that only lists others is in its own list, by whatever way.
     case includesItself
     case badPattern(String)
@@ -17,6 +19,7 @@ public enum GrammarError: Error, Equatable, CustomStringConvertible {
         switch self {
         case .unreadable(let reason): "it cannot be read: \(reason)"
         case .tooDeep: "its rules go too deep into each other"
+        case .tooWide: "a rule of it lists too many others"
         case .includesItself: "a rule of it includes itself in a loop"
         case .badPattern(let reason): "a pattern of it is wrong: \(reason)"
         }
@@ -64,24 +67,27 @@ public final class GrammarSyntax: LineSyntax {
     private let grammar: Grammar
     /// It has the grammar, which only points back to it.
     private let registry: TextMateRegistry
+    /// How deep its rules are in each other, of `GrammarDepthLimit.most`.
+    public var deepestRules: Int { grammar.deepestRulesInside }
+    /// The most lists that going down one of its rules goes into, and the
+    /// most patterns that gives.
+    public var widest: (lists: Int, patterns: Int) { (grammar.mostListsFollowed, grammar.widestList) }
     private var kinds: [String: ScopeKind] = [:]
     private var hasLogged = false
 
-    /// Throws a `GrammarError` for a grammar that cannot be used. One that
-    /// would end the process is found here, before the library is given it.
+    /// Throws a `GrammarError` for a grammar that cannot be used: every
+    /// pattern is tried, and the library compiles every rule.
     public init(json: Data) throws {
-        // The decoding, the checks and the library all go down the rules on
-        // the stack: on one of a known size, whatever thread this is.
+        // The decoding, the patterns and the compiling all go down the rules
+        // on the stack: on one of a known size, whatever thread this is.
         (grammar, registry) = try Self.onDeepStack { try Self.load(json) }.get()
     }
 
     private static func load(_ json: Data) throws -> (Grammar, TextMateRegistry) {
-        // First, and not by the library: its decoding goes down on the stack too.
-        guard let depth = GrammarDepthLimit.depth(json) else { throw GrammarError.tooDeep }
-        guard depth >= 0 else { throw GrammarError.unreadable("it is not JSON, or its JSON is too deep") }
         let raw: RawGrammar
         let registry: TextMateRegistry
         do {
+            // Foundation reads JSON 512 deep, and throws past that.
             raw = try RawGrammar.decodePreservingKeyOrder(from: json)
             registry = TextMateRegistry(theme: try Theme.createFromParsedTheme([]))
         } catch {
@@ -92,9 +98,19 @@ public final class GrammarSyntax: LineSyntax {
         guard let grammar = registry.grammarForScopeName(raw.scopeName) else {
             throw GrammarError.unreadable("no grammar for \(raw.scopeName)")
         }
-        grammar.prepareForTokenization()
-        guard let lists = deepestList(in: grammar) else { throw GrammarError.includesItself }
-        guard lists <= GrammarDepthLimit.mostLists else { throw GrammarError.tooDeep }
+        do {
+            // Compiles every rule, and throws for what would end the process
+            // when read with: `Vendor/shiki-swift/VENDORED.md`.
+            try grammar.prepareForTokenization()
+        } catch TextMateRuleError.includeLoop {
+            throw GrammarError.includesItself
+        } catch TextMateRuleError.rulesTooDeep, TextMateRuleError.listsTooDeep {
+            throw GrammarError.tooDeep
+        } catch TextMateRuleError.listsTooWide {
+            throw GrammarError.tooWide
+        } catch {
+            throw GrammarError.unreadable(String(describing: error))
+        }
         return (grammar, registry)
     }
 
@@ -153,38 +169,6 @@ public final class GrammarSyntax: LineSyntax {
         for (_, rule) in grammar.injections ?? [:] { try walk(rule) }
     }
 
-    /// How many rules that only list others are inside each other at most,
-    /// or nil if one is in its own list. The library follows such lists
-    /// without remembering where it was, on the stack, each time it reads
-    /// with one: in a loop until the stack is used up. A rule with a pattern
-    /// of its own ends the way down, so one of those may include itself.
-    private static func deepestList(in grammar: Grammar) -> Int? {
-        /// Nil while it is being looked at.
-        var depths: [Int: Int?] = [:]
-        // No deeper than `GrammarDepthLimit.most`, which was checked.
-        func depth(_ id: Int) -> Int? {
-            guard let rule = grammar.rule(with: id) as? IncludeOnlyRule else { return 0 }
-            if let known = depths[id] { return known }
-            depths[id] = .some(nil)
-            var deepest = 0
-            for next in rule.patterns {
-                guard let below = depth(next) else { return nil }
-                deepest = max(deepest, below)
-            }
-            depths[id] = deepest + 1
-            return deepest + 1
-        }
-        // The rules are numbered from one, with none left out.
-        var deepest = 0
-        var id = 1
-        while grammar.rule(with: id) != nil {
-            guard let found = depth(id) else { return nil }
-            deepest = max(deepest, found)
-            id += 1
-        }
-        return deepest
-    }
-
     // MARK: Reading
 
     public func read(_ line: String, after state: State?) -> (tokens: [CodeToken], end: State) {
@@ -198,8 +182,8 @@ public final class GrammarSyntax: LineSyntax {
         do {
             result = try grammar.tokenizeLine(line, previousState: stack, timeLimit: Self.longestRead)
         } catch {
-            // The patterns were tried, so it is the search that gave up on
-            // this line. It stays plain, as one too long does.
+            // The library found its own state wrong: a search does not
+            // throw, it finds nothing. The line stays plain, as one too long does.
             if !hasLogged {
                 hasLogged = true
                 Self.log.error("A grammar could not read a line, which stays plain: \(String(describing: error), privacy: .public)")
@@ -301,92 +285,19 @@ private enum ScopeKind: Equatable {
     }
 }
 
-/// How deep a grammar's rules go into each other, read from its JSON and not
-/// by the library, which goes down a rule inside a rule on the stack, and
-/// ends the process when that is used up.
+/// What the library takes of rules inside each other, and the stack a
+/// grammar is loaded on. The library compiles a rule inside a rule by calling
+/// itself, and decodes the JSON so too.
 public enum GrammarDepthLimit {
-    /// Shiki's 260 grammars go 41 deep at most. On a stack of `stack` bytes
-    /// the library gave out between 1,000 and 1,500 in a debug build, and
-    /// between 4,000 and 5,000 in a release build.
-    public static let most = 400
-    /// The stack the library compiles a grammar's rules on.
+    /// Shiki's 260 grammars go 41 deep at most.
+    public static let most = RuleFactory.mostRulesInside
+    /// Rules that only list others, which the library goes down on the stack
+    /// each time it reads, on any thread. Shiki's grammars have 11 at most.
+    public static let mostLists = RegExpSourceList.mostLists
+    /// On this the library gave out between 1,000 and 1,500 rules in a debug
+    /// build, and between 4,000 and 5,000 in a release build.
     static let stack = 8 << 20
-    /// How many rules that only list others may be inside each other, which
-    /// is what the library goes down on the stack while it reads, on any
-    /// thread. Shiki's grammars have 11 at most.
-    public static let mostLists = 64
-
-    private typealias Rules = [String: NSDictionary]
-
-    /// The most rules inside each other on the way the library takes, which
-    /// looks at a rule once. Nil if that is over `most`, and -1 for what is
-    /// not JSON, or JSON deeper than Foundation reads.
-    public static func depth(_ json: Data) -> Int? {
-        guard let top = try? JSONSerialization.jsonObject(with: json) as? NSDictionary else { return -1 }
-        let scope = top["scopeName"] as? String
-        let root: NSDictionary = ["patterns": top["patterns"] ?? [Any]()]
-        var all = rules(top["repository"])
-        all["$self"] = root
-        all["$base"] = root
-
-        func included(_ list: Any?, in rules: Rules) -> [(NSDictionary, Rules)] {
-            ((list as? [Any]) ?? []).compactMap { item in
-                guard let rule = item as? NSDictionary else { return nil }
-                guard let include = rule["include"] as? String, !include.isEmpty else { return (rule, rules) }
-                if include == "$self" || include == "$base" { return rules[include].map { ($0, rules) } }
-                if include.hasPrefix("#") { return rules[String(include.dropFirst())].map { ($0, rules) } }
-                // Another grammar, of which there is none, or this one by its name.
-                let parts = include.split(separator: "#", maxSplits: 1).map(String.init)
-                guard parts.first == scope else { return nil }
-                return all[parts.count > 1 ? parts[1] : "$self"].map { ($0, all) }
-            }
-        }
-        func inside(_ rule: NSDictionary, _ rules: Rules) -> [(NSDictionary, Rules)] {
-            func captured(_ keys: String...) -> [(NSDictionary, Rules)] {
-                guard let group = keys.lazy.compactMap({ rule[$0] as? NSDictionary }).first else { return [] }
-                return Self.rules(group).values.filter { $0["patterns"] != nil }.map { ($0, rules) }
-            }
-            if let match = rule["match"] as? String, !match.isEmpty { return captured("captures") }
-            if rule["begin"] is String {
-                let isWhile = !((rule["while"] as? String) ?? "").isEmpty
-                return captured("beginCaptures", "captures") + captured(isWhile ? "whileCaptures" : "endCaptures", "captures")
-                    + included(rule["patterns"], in: rules)
-            }
-            // Only a rule that lists others has rules of its own for them.
-            var within = rules
-            for (name, own) in Self.rules(rule["repository"]) { within[name] = own }
-            if rule["patterns"] == nil, let include = rule["include"] as? String, !include.isEmpty {
-                return included([["include": include] as NSDictionary], in: within)
-            }
-            return included(rule["patterns"], in: within)
-        }
-
-        var seen = Set<ObjectIdentifier>()
-        var deepest = 0
-        // Not by calling itself: this is what must not use up the stack.
-        var open: [(rest: [(NSDictionary, Rules)], next: Int)] = []
-        for start in [root] + Array(rules(top["injections"]).values) {
-            guard seen.insert(ObjectIdentifier(start)).inserted else { continue }
-            open = [(inside(start, all), 0)]
-            while var last = open.popLast() {
-                guard last.next < last.rest.count else { continue }
-                let (rule, rules) = last.rest[last.next]
-                last.next += 1
-                open.append(last)
-                guard seen.insert(ObjectIdentifier(rule)).inserted else { continue }
-                open.append((inside(rule, rules), 0))
-                deepest = max(deepest, open.count)
-                if deepest > most { return nil }
-            }
-        }
-        return deepest
-    }
-
-    private static func rules(_ value: Any?) -> Rules {
-        var found: Rules = [:]
-        for (name, rule) in (value as? NSDictionary) ?? [:] {
-            if let name = name as? String, let rule = rule as? NSDictionary { found[name] = rule }
-        }
-        return found
-    }
+    /// The lists that going down one rule may go into. Shiki's grammars go
+    /// into 139 at most.
+    public static let mostListsFollowed = RegExpSourceList.mostListsFollowed
 }

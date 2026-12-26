@@ -81,7 +81,8 @@ import TTYrantKit
     }
 
     /// What a line costs grows with how much is open in it: a line of
-    /// 20,000 opening brackets took twelve seconds.
+    /// 20,000 opening brackets took twelve seconds. `GrammarSyntax` gives a
+    /// line its time, which the library keeps to.
     @Test func aLineThatTakesTooLongIsNotRead() throws {
         let c = try GrammarSyntax(json: TestGrammars.c)
         let comment = c.read("/* open", after: nil).end
@@ -94,7 +95,8 @@ import TTYrantKit
         #expect(clock.now - start < .seconds(5))
     }
 
-    /// Lines that are each quick, but leave more and more open.
+    /// Lines that are each quick, but leave more and more open. It is
+    /// `GrammarSyntax` that does not read below them.
     @Test func belowTooMuchThatIsOpenNothingIsRead() throws {
         let c = try GrammarSyntax(json: TestGrammars.c)
         let clock = ContinuousClock()
@@ -116,7 +118,7 @@ import TTYrantKit
 
     /// What a pattern found is read again with patterns of its own, and
     /// those may find the same again: the library went on until the stack
-    /// was used up. `Vendor/shiki-swift` stops it now.
+    /// was used up. It stops itself now, and the grammar is taken.
     @Test(arguments: [
         ##"{"match":"(x)","name":"keyword","captures":{"1":{"patterns":[{"include":"$self"}]}}}"##,
         ##"{"match":"\\w+","name":"keyword","captures":{"0":{"patterns":[{"include":"$self"}]}}}"##,
@@ -151,7 +153,8 @@ import TTYrantKit
     }
 
     /// Rules written inside each other, and not by name, are as deep in the
-    /// JSON, which is read on the stack before any rule is.
+    /// JSON, which is read on the stack before any rule is. Foundation
+    /// refuses JSON over 512 deep, and `GrammarSyntax` loads on a deep stack.
     @Test(arguments: [100, 200, 250, 300, 600, 5000])
     func rulesWrittenInsideEachOtherAreTakenOrRefusedOnALittleStack(_ count: Int) {
         var rule = ##"{"match":"x","name":"keyword"}"##
@@ -177,7 +180,8 @@ import TTYrantKit
 
     // MARK: Grammars that cannot be used
 
-    /// Each of these ends the process when the library reads with it.
+    /// Each of these ended the process when the library read with it. The
+    /// library refuses them now, when it compiles the rules.
     @Test(arguments: [
         ##"{"patterns":[{"include":"#a"}],"repository":{"a":{"patterns":[{"include":"#a"}]}}}"##,
         ##"{"patterns":[{"include":"#a"}],"repository":{"a":{"patterns":[{"include":"#b"}]},"b":{"patterns":[{"match":"x"},{"include":"#a"}]}}}"##,
@@ -212,7 +216,8 @@ import TTYrantKit
         return ##"{"scopeName":"source.t","patterns":[{"include":"#a0"}],"repository":{\##(rules.joined(separator: ","))}}"##
     }
 
-    /// Without a loop too, the library goes down them on the stack.
+    /// Without a loop too, the library goes down them on the stack: it
+    /// counts how deep, and refuses past its limit.
     @Test(arguments: [false, true])
     func rulesTooDeepInEachOtherAreRefused(begins: Bool) throws {
         let most = begins ? GrammarDepthLimit.most : GrammarDepthLimit.mostLists
@@ -220,6 +225,30 @@ import TTYrantKit
         #expect(throws: GrammarError.tooDeep) { try grammar(chain(most + 10, begins: begins)) }
         let deep = try grammar(chain(most - 10, begins: begins))
         #expect(read(begins ? String(repeating: "(", count: most) + "x" : "x", with: deep) == [["keyword:x"]])
+    }
+
+    /// Rules that each list the next one twice: no loop, and not deep, but
+    /// going down them goes into 2 to the power of how many there are. With
+    /// 22 the library took ten seconds over the first line. It counts the
+    /// lists it goes into now, and refuses past its limit.
+    @Test func rulesThatListTooManyThroughEachOtherAreRefused() throws {
+        func fan(_ count: Int) -> String {
+            let rules = (0..<count).map { index in
+                let next = index + 1 < count ? ##"{"include":"#a\##(index + 1)"}"## : ##"{"match":"x","name":"keyword"}"##
+                return ##""a\##(index)":{"patterns":[\##(next),\##(next)]}"##
+            }
+            return ##"{"scopeName":"source.t","patterns":[{"include":"#a0"}],"repository":{\##(rules.joined(separator: ","))}}"##
+        }
+        let clock = ContinuousClock()
+        let start = clock.now
+        for count in [14, 22, 40, GrammarDepthLimit.mostLists - 2] {
+            #expect(throws: GrammarError.tooWide) { try grammar(fan(count)) }
+        }
+        #expect(clock.now - start < .seconds(5))
+        // 2 to the power of 10 is under the limit, and reads.
+        let narrow = try grammar(fan(10))
+        #expect(narrow.widest.lists < GrammarDepthLimit.mostListsFollowed)
+        #expect(read("x", with: narrow) == [["keyword:x"]])
     }
 
     /// The deepest grammars that are taken, made and read where the stack is
@@ -355,16 +384,20 @@ import TTYrantKit
         let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "json" }.sorted { $0.path < $1.path }
         var deepest: [(Int, String)] = []
+        var widest: [(Int, Int, String)] = []
         for file in files {
             let json = try Data(contentsOf: file)
-            deepest.append((GrammarDepthLimit.depth(json) ?? .max, file.lastPathComponent))
             do {
                 let syntax = try GrammarSyntax(json: json)
+                deepest.append((syntax.deepestRules, file.lastPathComponent))
+                widest.append((syntax.widest.lists, syntax.widest.patterns, file.lastPathComponent))
                 _ = read(Self.source, with: syntax)
             } catch {
                 Issue.record("\(file.lastPathComponent): \(error)")
             }
         }
         print("\(files.count) grammars; the deepest:", deepest.sorted { $0.0 > $1.0 }.prefix(5))
+        print("the widest, by lists gone into:", widest.sorted { $0.0 > $1.0 }.prefix(5))
+        print("the widest, by patterns:", widest.sorted { $0.1 > $1.1 }.prefix(5))
     }
 }
