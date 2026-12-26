@@ -55,7 +55,7 @@ public enum ThemePart: String, CaseIterable, Sendable {
     /// Its key there.
     public var key: String { String(rawValue.drop { $0 != "." }.dropFirst()) }
 
-    static let groups = ["window", "panels", "agents", "turns", "changes"]
+    public static let groups = ["window", "panels", "agents", "turns", "changes"]
 
     /// What a part looks like in a theme that does not set it.
     enum Default {
@@ -105,6 +105,25 @@ public enum ThemePart: String, CaseIterable, Sendable {
         }
     }
 
+    /// Where its color comes from in a theme that does not set it.
+    public enum Source: Equatable, Sendable {
+        case systemAccent
+        /// The very color of another part.
+        case same(ThemePart)
+        /// A shade of another part's color.
+        case shade(ThemePart)
+    }
+
+    /// Nil when it follows no other part, only the background.
+    public var source: Source? {
+        switch fallback {
+        case .systemAccent: .systemAccent
+        case .follows(let other, let opacity): opacity == 1 ? .same(other) : .shade(other)
+        case .lifted(let other, _): .shade(other)
+        case .hue, .ink, .bar, .raised: nil
+        }
+    }
+
     /// Whether it belongs to what it is drawn on: a gray or a fill. Those set
     /// for the panels do not fit the other backgrounds, which make their own.
     var isOfItsBackground: Bool {
@@ -142,6 +161,34 @@ public struct PartColor: Equatable, Sendable {
     public init(rgb: RGB?, opacity: Double = 1) {
         self.rgb = rgb
         self.opacity = opacity
+    }
+
+    /// The color it comes out as on `background`, given the accent color of macOS.
+    public func solid(on background: RGB, accent: RGB) -> RGB {
+        let color = rgb ?? accent
+        func channel(_ path: KeyPath<RGB, UInt8>) -> UInt8 {
+            UInt8((Double(color[keyPath: path]) * opacity + Double(background[keyPath: path]) * (1 - opacity)).rounded())
+        }
+        return RGB(red: channel(\.red), green: channel(\.green), blue: channel(\.blue))
+    }
+}
+
+extension Theme {
+    /// Whether the half has a color of the user's own for the part, and not
+    /// the one it was shipped with or follows.
+    public func isSet(_ part: ThemePart, in half: KeyPath<Theme, Colors>) -> Bool {
+        self[keyPath: half].parts[part] != Theme.builtIn(id)?[keyPath: half].parts[part]
+    }
+
+    /// The colors of an agent's usage the half goes back to: those it was
+    /// shipped with, or the app's own for a theme of the user's.
+    public func defaultUsage(in half: KeyPath<Theme, Colors>) -> UsageColors {
+        Theme.builtIn(id)?[keyPath: half].usage ?? Appearance.defaultAgentUsageColors
+    }
+
+    /// Takes the user's color for the part back out of the half.
+    public mutating func reset(_ part: ThemePart, in half: WritableKeyPath<Theme, Colors>) {
+        self[keyPath: half].parts[part] = Theme.builtIn(id)?[keyPath: half].parts[part]
     }
 }
 
