@@ -41,6 +41,8 @@ final class TerminalHistoryStore: @unchecked Sendable {
     /// Everything below, and the files, are only used on this queue.
     private let queue = DispatchQueue(label: "ttyrant.history", qos: .utility)
     private var saved: [String: Saved] = [:]
+    /// Set once the app quits: the panes that close from then on come back.
+    private var isQuitting = false
     private let isSaving = OSAllocatedUnfairLock(initialState: false)
 
     init(folder: URL = TerminalHistoryStore.standardFolder) { self.folder = folder }
@@ -57,7 +59,14 @@ final class TerminalHistoryStore: @unchecked Sendable {
         }
     }
 
-    /// The same, done when this returns: for the quit.
+    /// The last save, as the app quits. macOS closes the windows after that,
+    /// and their panes with them: what was saved for those stays.
+    func saveForQuit(_ sources: [Source]) {
+        saveNow(sources)
+        queue.sync { isQuitting = true }
+    }
+
+    /// Saves like `save`, and is done when it returns.
     func saveNow(_ sources: [Source]) {
         guard !sources.isEmpty else { return }
         queue.sync {
@@ -154,6 +163,7 @@ final class TerminalHistoryStore: @unchecked Sendable {
     /// Deletes the history of a pane that was closed.
     func remove(_ pane: String) {
         queue.async { [self] in
+            guard !isQuitting else { return }
             saved[pane] = nil
             try? FileManager.default.removeItem(at: file(pane))
         }

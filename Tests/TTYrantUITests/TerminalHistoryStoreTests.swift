@@ -179,6 +179,22 @@ struct TerminalHistoryStoreTests {
         #expect(store.replay("a") == nil)
     }
 
+    /// macOS closes the windows once the app has said it is ready to quit.
+    @Test func windowsThatCloseAtTheQuitLeaveTheirHistory() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = TerminalHistoryStore(folder: folder)
+        let engine = engine()
+        feed(engine, lines(0..<10))
+        let before = TerminalPane.didClose
+        defer { TerminalPane.didClose = before }
+        TerminalPane.didClose = { _ in store.remove("a") }
+        let pane = TerminalPane(id: PaneID(), directory: nil, appearance: Appearance())
+        store.saveForQuit([.init(pane: "a", beforePrompt: false, read: engine.historyReader())])
+        pane.terminate()
+        store.finish()
+        #expect(shown(try reopened(store)) == shown(engine))
+    }
+
     /// Output that comes faster than it is read must not hold the save up.
     @Test func aFloodDoesNotHoldTheSaveUp() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }

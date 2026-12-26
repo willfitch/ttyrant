@@ -382,7 +382,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func saveHistory(quitting: Bool) {
         guard appearance.savesScrollback else { return }
         let sources = controllers.flatMap(\.historySources)
-        if quitting { history.saveNow(sources) } else { history.save(sources) }
+        if quitting { history.saveForQuit(sources) } else { history.save(sources) }
     }
 
     /// Saves the history at once when that is turned on, and deletes it when
