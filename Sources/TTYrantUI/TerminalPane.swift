@@ -37,9 +37,9 @@ final class TerminalPane: NSObject, Pane, TerminalEngineDelegate {
         get { padded.showsFocus }
         set { padded.showsFocus = newValue }
     }
-    /// The pane's number in its tab's broadcast bar, and whether the bar
+    /// The pane's number and title in its tab's broadcast bar, and whether the bar
     /// sends to it; nil while the bar is closed.
-    var broadcastChip: (number: Int, isTarget: Bool)? {
+    var broadcastChip: (number: Int, title: String, isTarget: Bool)? {
         get { padded.broadcastChip }
         set { padded.broadcastChip = newValue }
     }
@@ -378,7 +378,7 @@ final class PaddedView: NSView {
     private let focusRing = CAShapeLayer()
 
     /// In the top right corner while the tab's broadcast bar is open.
-    var broadcastChip: (number: Int, isTarget: Bool)? {
+    var broadcastChip: (number: Int, title: String, isTarget: Bool)? {
         didSet {
             guard let broadcastChip else {
                 chip?.removeFromSuperview()
@@ -395,6 +395,7 @@ final class PaddedView: NSView {
                 needsLayout = true
             }
             chip.number = broadcastChip.number
+            chip.title = broadcastChip.title
             chip.isTarget = broadcastChip.isTarget
         }
     }
