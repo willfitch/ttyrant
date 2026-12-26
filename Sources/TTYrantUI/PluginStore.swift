@@ -38,6 +38,8 @@ final class PluginStore {
         fileprivate(set) var hasReadSecrets = false
         /// The secret fields macOS did not let the app read.
         fileprivate(set) var unreadable: Set<String> = []
+        /// Whether those are being read again at the user's word.
+        fileprivate(set) var isReadingAgain = false
         /// Bumped by every change, so that values gathered before it are not taken for the latest.
         @ObservationIgnored fileprivate var revision = 0
 
@@ -481,8 +483,35 @@ final class PluginStore {
         changed(entry)
     }
 
-    /// Reads the secrets for the form to show, which may wait for macOS's prompt.
+    /// Reads the secrets for the form to show, which may wait for macOS's
+    /// prompt. The plugin hears of those that could not be read before.
     func loadSecrets(of entry: Entry) async {
+        let wasUnreadable = !entry.unreadable.isEmpty
+        await readSecrets(of: entry)
+        guard wasUnreadable, entry.unreadable.isEmpty else { return }
+        if let supervisor = entry.supervisor, supervisor.isUp { supervisor.update(await handed(to: entry)) }
+        keepFilled(entry)
+        // What was waiting for them can be asked now.
+        onTicketsReady()
+        if entry.isSignedIn || entry.standing != nil { await ask(entry) }
+    }
+
+    /// Why a plugin, by its id, was not given a secret of its own that may well be there.
+    func signInTrouble(of id: String) -> SignInTrouble? {
+        guard let entry = entries.first(where: { $0.id == id }), entry.isOn, !entry.unreadable.isEmpty else { return nil }
+        return SignInTrouble(
+            message: "The \(entry.ownAccount?.name ?? entry.name) sign-in could not be read from the Keychain.",
+            isBusy: entry.isReadingAgain, tryAgain: { Task { await self.readAgain(entry) } })
+    }
+
+    private func readAgain(_ entry: Entry) async {
+        guard !entry.isReadingAgain else { return }
+        entry.isReadingAgain = true
+        await loadSecrets(of: entry)
+        entry.isReadingAgain = false
+    }
+
+    private func readSecrets(of entry: Entry) async {
         for field in entry.form?.fields ?? [] where field.kind == .secret {
             do {
                 let value = try await secrets.secret(Self.account(entry, field)) ?? ""
@@ -542,7 +571,7 @@ final class PluginStore {
         guard let form = entry.form else { return [:] }
         while true {
             let revision = entry.revision
-            await loadSecrets(of: entry)
+            await readSecrets(of: entry)
             // Changed while the Keychain was read: gather them again.
             guard revision == entry.revision else { continue }
             return form.handed(entry.allValues)

@@ -80,7 +80,7 @@ struct AccessNote: View {
     }
 }
 
-/// Says that the sign-in to GitHub could not be read, and offers what to do about it.
+/// Says that a sign-in could not be read, and offers what to do about it.
 struct SignInTroubleNote: View {
     let trouble: SignInTrouble
     /// Nil where it stays for as long as it is so.

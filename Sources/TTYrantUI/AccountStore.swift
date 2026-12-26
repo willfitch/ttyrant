@@ -4,9 +4,10 @@ import GitHubAPI
 import Observation
 import TTYrantKit
 
-/// The app's sign-in to GitHub could not be read, and what the user can do about it.
+/// A sign-in could not be read, the app's to GitHub or a plugin's own, and
+/// what the user can do about it.
 struct SignInTrouble {
-    let message = AccountError.unreadable.localizedDescription
+    var message = AccountError.unreadable.localizedDescription
     /// What came of using the GitHub CLI's sign-in instead.
     var detail: String?
     /// It is being read again.

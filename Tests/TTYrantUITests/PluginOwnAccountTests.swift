@@ -2,11 +2,21 @@ import Foundation
 import os
 import PluginHost
 import Testing
+import TTYrantKit
 @testable import TTYrantUI
 
 private final class MemorySecrets: SecretStore {
     let kept = OSAllocatedUnfairLock(initialState: [String: String]())
-    func secret(_ account: String) throws -> String? { kept.withLock { $0[account] } }
+    /// As when the user denies macOS's prompt.
+    let isDenied = OSAllocatedUnfairLock(initialState: false)
+    let denials = OSAllocatedUnfairLock(initialState: 0)
+    func secret(_ account: String) throws -> String? {
+        if isDenied.withLock({ $0 }) {
+            denials.withLock { $0 += 1 }
+            throw CocoaError(.fileReadNoPermission)
+        }
+        return kept.withLock { $0[account] }
+    }
     func setSecret(_ value: String?, for account: String) { kept.withLock { $0[account] = value } }
 }
 
@@ -27,6 +37,9 @@ struct PluginOwnAccountTests {
             *'"method":"initialize"'*) result='{"api":1,"id":"desk","version":"1"}' ;;
             *'"method":"settings/status"'*) result="{\\"account\\":$row}" ;;
             *'"method":"tickets/blanks"'*) result='{"project":["APP"]}' ;;
+            *'"method":"tickets/resolve"'*) case "$row" in
+              *'Signed in'*) result='{"ticket":{"id":"1","key":"APP-1","title":"One","url":"https://example.com/1","status":{"name":"Open","category":"todo"}}}' ;;
+              *) result='{"standing":{"state":"signed_out","message":"Sign in."}}' ;; esac ;;
             *) continue ;;
           esac
           printf '{"jsonrpc":"2.0","id":%s,"result":%s}\\n' "$id" "$result"
@@ -40,7 +53,8 @@ struct PluginOwnAccountTests {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let manifest = """
             {"id": "desk", "name": "Desk", "version": "1", "api": 1, "program": "run.sh", "logo": "logo", "interpreter": "sh",
-             "provides": {"tickets": {"patterns": [{"label": "Keys", "match": "{project}-[0-9]+", "in": ["prompt"]}]}},
+             "provides": {"tickets": {"patterns": [{"label": "Keys", "match": "{project}-[0-9]+", "in": ["prompt"]},
+                {"label": "Any key", "match": "^[A-Z]+-[0-9]+$", "in": ["pasted"]}]}},
              "settings": {"account": {"name": "Desk", "fields": [
                 {"id": "site", "type": "text", "label": "Site", "required": true},
                 {"id": "token", "type": "secret", "label": "Token", "required": true}]}}}
@@ -90,6 +104,55 @@ struct PluginOwnAccountTests {
         #expect(await waitUntil { !finds(entry) })
         #expect(entry.values == ["site": "example"])
         #expect(!FileManager.default.fileExists(atPath: saved.path))
+    }
+
+    /// An agent whose tickets the plugin finds, wired as the app does it.
+    private func makeAgents(_ store: PluginStore) throws -> AgentStore {
+        let agents = AgentStore(archive: nil, cli: GitHubCLI(places: ["/nonexistent"]))
+        agents.tickets.plugins = { store.ticketPlugins }
+        agents.tickets.signInTrouble = { store.signInTrouble(of: $0) }
+        store.onTicketsReady = { agents.tickets.retry(now: true) }
+        let start = #"{"hook_event_name":"SessionStart","source":"startup","session_id":"s"}"#
+        agents.apply(try #require(AgentEvent(paneID: "p", payload: Data(start.utf8))))
+        return agents
+    }
+
+    /// Tried again from the note, or read by the Accounts page.
+    @Test(arguments: [true, false])
+    func aSecretThatCouldNotBeReadIsTheReasonGivenUntilItCan(_ fromNote: Bool) async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        try leave(site: "example", blanksOf: "example")
+        secrets.isDenied.withLock { $0 = true }
+        let store = try makeStore()
+        defer { store.stopForQuit() }
+        let entry = try #require(store.entries.first)
+        let agents = try makeAgents(store)
+        #expect(await waitUntil { finds(entry) })
+        #expect(store.signInTrouble(of: "desk") == nil)
+
+        // The field keeps what was typed while it is waiting.
+        #expect(await agents.tickets.add(pasted: "APP-1", pane: "p")?.isWaiting == true)
+        let agent = try #require(agents.roster["p"])
+        let note = try #require(agents.tickets.note(for: agent))
+        #expect(note.message == "The Desk sign-in could not be read from the Keychain.")
+        let trouble = try #require(agents.tickets.trouble(behind: note, for: agent))
+        #expect(trouble.useCLI == nil && !trouble.isBusy)
+
+        // Denied again: nothing has changed.
+        let denials = secrets.denials.withLock { $0 }
+        trouble.tryAgain()
+        #expect(await waitUntil { secrets.denials.withLock { $0 } == denials + 1 })
+        #expect(await waitUntil { store.signInTrouble(of: "desk")?.isBusy == false })
+        #expect(agents.roster["p"]?.tickets.isEmpty == true)
+
+        secrets.isDenied.withLock { $0 = false }
+        if fromNote { trouble.tryAgain() } else { await store.loadSecrets(of: entry) }
+        #expect(await waitUntil { agents.roster["p"]?.tickets.map(\.key) == ["APP-1"] })
+        #expect(store.signInTrouble(of: "desk") == nil)
+        #expect(agents.roster["p"].flatMap(agents.tickets.note) == nil)
+        #expect(await waitUntil { entry.accountUse == .init(text: "Signed in") })
+        // The same run of the plugin, not a new one.
+        #expect(got.components(separatedBy: #""method":"initialize""#).count == 2)
     }
 
     private var saved: URL { root.appendingPathComponent("state/blanks/desk.json") }

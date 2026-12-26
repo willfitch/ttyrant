@@ -61,7 +61,7 @@ struct TicketsBlock: View {
 
     @ViewBuilder private var note: some View {
         if let note = finder.note(for: agent) {
-            if let trouble = store.signInTrouble(), trouble.message == note.message {
+            if let trouble = finder.trouble(behind: note, for: agent) {
                 SignInTroubleNote(trouble: trouble) { finder.dismiss(note) }
             } else {
                 AccessNote(message: note.message ?? "", page: note.url.flatMap(URL.init(string:))) { finder.dismiss(note) }
