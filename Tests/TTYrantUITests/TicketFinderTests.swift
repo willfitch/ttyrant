@@ -205,17 +205,44 @@ struct TicketFinderTests {
         platform.set("TKT-5", Self.refused)
         let store = open(platform)
         try start(store)
-        #expect(await store.tickets.add(pasted: "hello", pane: "p") == "This does not look like a ticket.")
-        #expect(await store.tickets.add(pasted: "TKT-404", pane: "p") == "There is no ticket TKT-404, or you cannot see it.")
+        #expect(await store.tickets.add(pasted: "hello", pane: "p")?.message == "This does not look like a ticket.")
+        #expect(await store.tickets.add(pasted: "TKT-404", pane: "p")?.message == "There is no ticket TKT-404, or you cannot see it.")
         #expect(await store.tickets.add(pasted: " TKT-7\n", pane: "p") == nil)
         #expect(store.roster["p"]?.tickets.map(\.reason) == [.pasted])
         // Removed and pasted again: the user means it.
         store.remove(ticket: .init(plugin: "made-up", ticket: "TKT-7"), earlier: false, paneID: "p")
         #expect(await store.tickets.add(pasted: "TKT-7", pane: "p") == nil)
         #expect(store.roster["p"]?.tickets.count == 1)
-        // The note under the list says why.
-        #expect(await store.tickets.add(pasted: "TKT-5", pane: "p") == nil)
+        // The note says why, and what was typed stays.
+        let problem = await store.tickets.add(pasted: "TKT-5", pane: "p")
+        #expect(problem == .init(message: "TKT-5 could not be looked up now. TTYrant will try again.", isWaiting: true))
         #expect(store.roster["p"].flatMap(store.tickets.note) == Self.refused.standing)
+    }
+
+    /// The plugin only knows that it was given no sign-in.
+    @Test func aSignInThatCouldNotBeReadIsTheReasonGiven() async throws {
+        let platform = Platform()
+        platform.set("TKT-8", TicketAnswer(standing: TicketStanding(.signedOut, message: "Sign in.", url: "https://example.com")))
+        let store = open(platform)
+        try start(store)
+        func note() -> TicketStanding? { store.roster["p"].flatMap(store.tickets.note) }
+        #expect(await store.tickets.add(pasted: "TKT-8", pane: "p")?.isWaiting == true)
+        #expect(note()?.message == "Sign in.")
+
+        let trouble = SignInTrouble()
+        store.tickets.signInTrouble = { $0 == "made-up" ? trouble : nil }
+        #expect(await store.tickets.add(pasted: "TKT-8", pane: "p")?.isWaiting == true)
+        #expect(note() == TicketStanding(.signedOut, message: "The GitHub sign-in could not be read from the Keychain."))
+        // Other trouble is not explained away.
+        #expect(store.tickets.explained(Self.refused.standing, by: "made-up") == Self.refused.standing)
+
+        // Read after all: what waited is linked.
+        store.tickets.signInTrouble = { _ in nil }
+        platform.set("TKT-8", Self.ticket("TKT-8"))
+        store.tickets.retry(now: true)
+        await waitUntil { store.roster["p"]?.tickets.isEmpty == false }
+        #expect(store.roster["p"]?.tickets.map(\.key) == ["TKT-8"])
+        #expect(note() == nil)
     }
 
     /// Two made-up platforms: which one takes a text comes from their patterns alone.

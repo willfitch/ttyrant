@@ -40,7 +40,8 @@ struct AccountsPane: View {
                 buttons
             }
             .padding(.vertical, 2)
-            if let problem = store.problem { ProblemText(problem).textSelection(.enabled) }
+            // The standing says that already.
+            if let problem = store.problem, store.failure != .unreadable || !store.isUnreadable { ProblemText(problem).textSelection(.enabled) }
             // Signing out here does not sign out of the GitHub CLI.
             if store.gitHub == .signedOut, store.work == nil, agents.gitHub == .ready {
                 Text("TTYrant uses the GitHub CLI's sign-in while you are not signed in here. To end that too, run gh auth logout.")
@@ -91,7 +92,10 @@ struct AccountsPane: View {
             Text("Approve TTYrant in the browser…").foregroundStyle(.secondary)
         } else {
             switch store.gitHub {
-            case nil: Text(store.work == nil ? "Unknown" : "Checking…").foregroundStyle(.secondary)
+            case nil:
+                let use = store.use(with: agents.gitHub)
+                Text([use.text, store.trouble?.detail].compactMap(\.self).joined(separator: " "))
+                    .foregroundStyle(use.isProblem ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
             case .signedOut:
                 Text(store.canSignIn ? "Not signed in" : "This build of TTYrant cannot sign in to GitHub.")
                     .foregroundStyle(.secondary)
@@ -115,7 +119,12 @@ struct AccountsPane: View {
                 signIn("Sign In Again")
             case .signedOut: signIn("Sign In with GitHub")
             case nil:
-                Button("Check Again") { Task { await store.check() } }.disabled(store.work != nil)
+                if let useCLI = store.trouble?.useCLI {
+                    Button("Use GitHub CLI", action: useCLI)
+                        .help("Use the account the GitHub CLI is signed in to until TTYrant quits")
+                        .disabled(store.work != nil)
+                }
+                Button("Check Again") { Task { await store.checkAgain() } }.disabled(store.work != nil)
             }
         }
     }

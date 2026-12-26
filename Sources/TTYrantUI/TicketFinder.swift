@@ -62,6 +62,8 @@ final class TicketFinder {
     @ObservationIgnored var plugins: () -> [TicketPlugin] = { [] }
     /// Whether a plugin, by its id, is on but cannot be asked yet, as just after a launch.
     @ObservationIgnored var isStarting: (String) -> Bool = { _ in false }
+    /// Why the app has no sign-in to give a plugin, by its id, though the user is signed in.
+    @ObservationIgnored var signInTrouble: (String) -> SignInTrouble? = { _ in nil }
     /// The mark of a plugin, by its id; nil for one that has none or is gone.
     @ObservationIgnored var mark: (String) -> NSImage? = { _ in nil }
     @ObservationIgnored var agents: () -> [Agent] = { [] }
@@ -190,7 +192,7 @@ final class TicketFinder {
             nextTry[question] = Date(timeIntervalSinceNow: Self.failureDelay)
             return .unknown(nil)
         }
-        if answer.ticket == nil, let standing = answer.standing, standing.state != .ready {
+        if answer.ticket == nil, let standing = explained(answer.standing, by: plugin.id), standing.state != .ready {
             nextTry[question] = Date(timeIntervalSinceNow: Self.retryDelay)
             if standings[question] != standing { standings[question] = standing }
             return .unknown(standing)
@@ -202,6 +204,12 @@ final class TicketFinder {
         if let ticket { refreshed[ticket.id] = Date() }
         change { $0.change(ticketsOf: session, paneID: pane) { $0.answer(question, with: ticket) } }
         return ticket == nil ? .notFound : .found
+    }
+
+    /// A plugin without a sign-in can only say that there is none. The app may know better.
+    func explained(_ standing: TicketStanding?, by plugin: String) -> TicketStanding? {
+        guard standing?.state == .signedOut, let trouble = signInTrouble(plugin) else { return standing }
+        return TicketStanding(.signedOut, message: trouble.message)
     }
 
     /// Asks again what had no answer, once its time has come, or at once when
@@ -275,28 +283,31 @@ final class TicketFinder {
 
     static let noTicket = "This does not look like a ticket."
 
-    /// Links the tickets in what the user pasted to the pane's session. Gives
-    /// what to tell them when that did not work.
-    func add(pasted text: String, pane: String) async -> String? {
+    /// What to tell the user when a pasted ticket was not added.
+    struct AddProblem: Equatable {
+        var message: String
+        /// It is kept, and added once it can be looked up.
+        var isWaiting = false
+    }
+
+    /// Links the tickets in what the user pasted to the pane's session. Nil when that worked.
+    func add(pasted text: String, pane: String) async -> AddProblem? {
         guard let agent = agents().first(where: { $0.paneID == pane }), let session = agent.sessionID else { return nil }
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let questions = await Self.questions(in: [(text, .folder(agent.directory))], reason: .pasted, plugins: plugins())
-        guard !questions.isEmpty else { return Self.noTicket }
+        guard !questions.isEmpty else { return AddProblem(message: Self.noTicket) }
         change { $0.change(ticketsOf: session, paneID: pane) { $0.ask(questions) } }
-        var problem: String?
+        var problem: AddProblem?
         var isFound = false
         for question in questions {
             switch await answer(question, session: session, pane: pane) {
             case .found: isFound = true
-            case .notFound: problem = problem ?? "There is no ticket \(question.text), or you cannot see it."
+            case .notFound: problem = problem ?? AddProblem(message: "There is no ticket \(question.text), or you cannot see it.")
             case .unknown(let standing):
-                // The note says it, also when it was dismissed before.
-                if let message = standing?.message {
-                    dismissed.remove(message)
-                    isFound = true
-                } else {
-                    problem = problem ?? "\(question.text) could not be looked up now. TTYrant will try again."
-                }
+                // The note says why, also when it was dismissed before.
+                if let message = standing?.message { dismissed.remove(message) }
+                problem = problem ?? AddProblem(
+                    message: "\(question.text) could not be looked up now. TTYrant will try again.", isWaiting: true)
             case nil: break
             }
         }

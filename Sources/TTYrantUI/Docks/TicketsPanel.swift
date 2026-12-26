@@ -87,7 +87,7 @@ private struct TicketBody: View {
                         Text("Out of date: last read \(read.formatted(.relative(presentation: .named))).")
                             .foregroundStyle(Color.part(.warning))
                     }
-                    ProblemNote(problem: problem)
+                    ProblemNote(problem: problem, trouble: model.signInTrouble)
                 }
             }
             fields
@@ -142,7 +142,7 @@ private struct TicketBody: View {
                 Text(reason).foregroundStyle(Color.part(.faintText)).fixedSize(horizontal: false, vertical: true)
             } else {
                 // Mostly the same thing stands in the way of both, and is said above.
-                if let problem = shown.commentsProblem, problem != shown.problem { ProblemNote(problem: problem) }
+                if let problem = shown.commentsProblem, problem != shown.problem { ProblemNote(problem: problem, trouble: model.signInTrouble) }
                 if let comments = shown.comments {
                     if shown.omitted > 0 {
                         Button("\(shown.omitted) more in the browser") { shown.listed.openInBrowser() }
@@ -348,8 +348,17 @@ private struct CommentView: View {
 
 private struct ProblemNote: View {
     let problem: TicketsPanelModel.Problem
+    var trouble: SignInTrouble?
 
     var body: some View {
+        if let trouble, trouble.message == problem.message {
+            SignInTroubleNote(trouble: trouble)
+        } else {
+            text
+        }
+    }
+
+    private var text: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(problem.message).foregroundStyle(Color.part(.secondaryText)).fixedSize(horizontal: false, vertical: true)
             if let url = problem.url.flatMap(URL.init(string:)), url.scheme == "https" {

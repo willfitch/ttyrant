@@ -120,6 +120,8 @@ final class AgentStore {
     private(set) var isCheckingGitHub = false
     /// Shows the page to sign in to GitHub on; nil in a build that cannot.
     @ObservationIgnored var showSignIn: (() -> Void)?
+    /// Why there is no sign-in to GitHub, though the user is signed in.
+    @ObservationIgnored var signInTrouble: () -> SignInTrouble? = { nil }
     /// How `gh` stood when the user dismissed the note about signing in.
     private var dismissedNote: GitHubCLI.Standing? {
         didSet { defaults?.set(dismissedNote?.rawValue, forKey: Self.dismissedNoteKey) }

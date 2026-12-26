@@ -138,6 +138,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             agents.signInChanged()
         }
         if accounts.canSignIn { agents.showSignIn = { [weak self] in _ = self?.showSettings(page: "accounts") } }
+        agents.signInTrouble = { [accounts] in accounts.trouble }
+        agents.tickets.signInTrouble = { [accounts, plugins] id in
+            plugins.entries.first { $0.id == id }?.accounts.contains(.gitHub) == true ? accounts.trouble : nil
+        }
         agents.tickets.plugins = { [plugins] in plugins.ticketPlugins }
         agents.tickets.mark = { [plugins] id in plugins.entries.first { $0.id == id }?.mark }
         agents.tickets.isStarting = { [plugins] in plugins.isStartingTickets($0) }
