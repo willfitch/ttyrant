@@ -168,6 +168,7 @@ struct TerminalHistoryStoreTests {
         store.saveNow(["a", "b", "c"].map { .init(pane: $0, beforePrompt: false, read: engine.historyReader()) })
         func files() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() }
         #expect(try files() == ["a.history", "b.history", "c.history"])
+        #expect(store.hasHistory(ofAny: ["x", "c"]) && !store.hasHistory(ofAny: ["x"]) && !store.hasHistory(ofAny: []))
         store.remove("b")
         store.keep(only: ["a", "b"])
         store.finish()

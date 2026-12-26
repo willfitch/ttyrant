@@ -412,6 +412,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             detail += " when they were last saved, at \(saved.formatted(date: .omitted, time: .standard))"
         }
         detail += ". Restoring brings them back with their directories and Claude sessions."
+        let panes = state.windows.flatMap { $0.layout.panes.map(\.rawValue.uuidString) }
+        if appearance.savesScrollback, history.hasHistory(ofAny: panes) {
+            detail += " Start Fresh deletes the saved history of these terminals."
+        }
         let alert = NSAlert.ttyrant()
         alert.messageText = "TTYrant did not quit last time."
         alert.informativeText = detail

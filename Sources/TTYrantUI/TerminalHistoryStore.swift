@@ -182,6 +182,11 @@ final class TerminalHistoryStore: @unchecked Sendable {
 
     // MARK: Drawing it again
 
+    /// Whether there is a file for one of these panes.
+    func hasHistory(ofAny panes: [String]) -> Bool {
+        panes.contains { FileManager.default.fileExists(atPath: file($0).path) }
+    }
+
     /// Hands over a pane's history bit by bit, to feed to its terminal, until
     /// `feed` returns false. Nil when there is none. The result is for a
     /// background thread.
