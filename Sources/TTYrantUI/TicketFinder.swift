@@ -60,6 +60,8 @@ final class TicketFinder {
 
     /// The plugins to ask now.
     @ObservationIgnored var plugins: () -> [TicketPlugin] = { [] }
+    /// Whether a plugin, by its id, is on but cannot be asked yet, as just after a launch.
+    @ObservationIgnored var isStarting: (String) -> Bool = { _ in false }
     /// The mark of a plugin, by its id; nil for one that has none or is gone.
     @ObservationIgnored var mark: (String) -> NSImage? = { _ in nil }
     @ObservationIgnored var agents: () -> [Agent] = { [] }

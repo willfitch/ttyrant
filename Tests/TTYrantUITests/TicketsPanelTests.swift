@@ -246,6 +246,98 @@ import TTYrantKit
         #expect(controller.ticketsModel.shown?.listed.key == "A-1")
     }
 
+    // MARK: After a relaunch
+
+    /// Quits with tickets in an agent's session and one on show, and finds
+    /// them in both places once the app is open again.
+    @Test func ticketsComeBackAfterARelaunch() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ttyrant-tickets-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("state.json")
+        let platform = Platform()
+        func launch(_ reason: String) throws -> AppDelegate {
+            let store = AgentStore(archive: folder.appendingPathComponent("turns"), cli: GitHubCLI(places: ["/nonexistent"]))
+            store.tickets.plugins = { [platform.plugin] }
+            let start = #"{"hook_event_name":"SessionStart","source":"\#(reason)","session_id":"s"}"#
+            store.apply(try #require(AgentEvent(paneID: "p", payload: Data(start.utf8))))
+            return AppDelegate(connections: ConnectionStore(), panels: PanelStore(), agents: store)
+        }
+
+        let first = try launch("startup")
+        first.agents.tickets.change {
+            $0.change(ticketsOf: "s", paneID: "p") { held in
+                for (key, reason) in [("A-1", AgentTicket.Reason.pasted), ("A-2", .prompt), ("A-3", .branch)] {
+                    var ticket = Self.listed(key)
+                    ticket.reason = reason
+                    held.add(ticket)
+                }
+            }
+        }
+        first.agents.remove(ticket: Self.listed("A-3").id, earlier: false, paneID: "p")
+        let source = TerminalWindowController(app: first, docks: [:])
+        defer { source.window?.close() }
+        source.newTab(directory: "/tmp")
+        source.show(try #require(first.agents.roster["p"]?.tickets.first))
+        await platform.answer(.success(TicketAnswer(ticket: Self.ticket("A-1"))), .success(TicketComments()))
+        await waitUntil { !source.ticketsModel.isLoading }
+        first.agents.saveNow(synchronously: true)
+        try SavedState(windows: [try #require(source.snapshot(logging: false))]).save(to: file)
+
+        let second = try launch("resume")
+        let copy = TerminalWindowController(app: second, docks: [:])
+        defer { copy.window?.close() }
+        #expect(copy.restore(try #require(SavedState.load(from: file)?.windows.first)))
+        await waitUntil { second.agents.roster["p"]?.tickets.isEmpty == false }
+        #expect(second.agents.roster["p"]?.tickets.map(\.key) == ["A-1"])
+        #expect(second.agents.roster["p"]?.mentionedTickets.map(\.key) == ["A-2"])
+        // There at once, as it was last read.
+        #expect(copy.ticketsModel.shown?.listed.title == "Title of A-1")
+        #expect(copy.ticketsModel.shown?.ticket == nil)
+        // What the panel does once it is on screen.
+        if !copy.ticketsModel.isLoading { copy.ticketsModel.refresh() }
+        await platform.answer(.success(TicketAnswer(ticket: Self.ticket("A-1", status: "Done"))), .success(TicketComments()))
+        await waitUntil { !copy.ticketsModel.isLoading }
+        #expect(copy.ticketsModel.shown?.listed.status == "Done")
+        #expect(copy.ticketsModel.shown?.problem == nil)
+    }
+
+    @Test func aRestoredTicketThatCannotBeReadKeepsWhatWasSaved() async throws {
+        let platform = Platform()
+        platform.isOn = false
+        let model = open(platform)
+        model.restore(Self.listed("A-1"))
+        model.refresh()
+        #expect(model.shown?.listed == Self.listed("A-1") && !model.isLoading)
+        #expect(model.shown?.problem?.message == "The plugin this ticket is from is off.")
+        // Turned on, it is read, and is gone.
+        platform.isOn = true
+        model.pluginsReady()
+        await platform.answer(.success(TicketAnswer()), .success(TicketComments()))
+        await waitUntil { !model.isLoading }
+        #expect(model.shown?.listed == Self.listed("A-1"))
+        #expect(model.shown?.problem?.message == "This ticket is not there anymore, or you can no longer see it.")
+    }
+
+    @Test func aPluginThatIsStartingIsNotSaidToBeOff() async throws {
+        let platform = Platform()
+        platform.isOn = false
+        let model = open(platform)
+        var isStarting = true
+        model.finder.isStarting = { _ in isStarting }
+        model.restore(Self.listed("A-1"))
+        model.refresh()
+        #expect(model.isLoading && model.shown?.problem == nil)
+        isStarting = false
+        platform.isOn = true
+        model.pluginsReady()
+        await platform.answer(.success(TicketAnswer(ticket: Self.ticket("A-1"))), .success(TicketComments()))
+        await waitUntil { !model.isLoading }
+        #expect(model.shown?.ticket != nil && model.shown?.problem == nil)
+        // Another plugin that gets ready has nothing to do with it.
+        model.pluginsReady()
+        #expect(!model.isLoading)
+    }
+
     // MARK: Changes
 
     /// A model with A-1 read and on show.

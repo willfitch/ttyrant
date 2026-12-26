@@ -82,6 +82,8 @@ final class TicketsPanelModel {
     private static let earlierLimit = 20
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var tried: Date?
+    /// Whether the last reading found no plugin to ask.
+    @ObservationIgnored private var lacksPlugin = false
 
     /// How long after a failure the ticket on show is read again.
     static let retryDelay: TimeInterval = 60
@@ -134,6 +136,18 @@ final class TicketsPanelModel {
         load()
     }
 
+    /// Puts back the ticket that was on show when the app quit. It is read
+    /// once the panel is on screen, so that a hidden one starts no plugin.
+    func restore(_ ticket: AgentTicket) {
+        guard shown == nil else { return }
+        shown = Known(listed: ticket)
+    }
+
+    /// Reads the ticket on show if its plugin could not be asked before.
+    func pluginsReady() {
+        if lacksPlugin, plugin != nil || isLoading { load() }
+    }
+
     /// Reads the ticket on show again, when that was a while ago or did not work.
     func refresh() {
         guard let shown, !isLoading else { return }
@@ -147,10 +161,11 @@ final class TicketsPanelModel {
         loading?.cancel()
         guard let listed = shown?.listed else { return }
         tried = Date()
+        lacksPlugin = plugin == nil
         guard let plugin else {
             loading = nil
-            isLoading = false
-            shown?.problem = Problem(message: "The plugin this ticket is from is off.")
+            isLoading = finder.isStarting(listed.plugin)
+            shown?.problem = isLoading ? nil : Problem(message: "The plugin this ticket is from is off.")
             return
         }
         isLoading = true

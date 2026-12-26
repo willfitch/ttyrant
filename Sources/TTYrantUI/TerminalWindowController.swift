@@ -1265,7 +1265,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
         let frame = window.frame
         return SavedState.Window(
             frame: .init(x: frame.minX, y: frame.minY, width: frame.width, height: frame.height),
-            layout: layout, panes: saved)
+            layout: layout, panes: saved, ticket: ticketsModel.shown?.listed)
     }
 
     /// A pane as it is now, as a save writes it down.
@@ -1398,6 +1398,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
         for (edge, dock) in layout.docks where restored.docks[edge] == nil { restored.docks[edge] = dock }
         restored.docks = Self.arranged(restored.docks, app.panels)
         layout = restored
+        if let ticket = saved.ticket { ticketsModel.restore(ticket) }
         showDocks()
 
         for id in layout.panes {

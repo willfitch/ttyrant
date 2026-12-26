@@ -297,5 +297,7 @@ extension FileFormat {
             // as they are; the version goes up so a build that does not know these will not
             // save over them.
             { _ in },
+            // 2 to 3: a window may hold `ticket`. Nothing else changes.
+            { _ in },
         ])
 }

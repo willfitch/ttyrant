@@ -63,11 +63,15 @@ public struct SavedState: Equatable, Codable, Sendable {
         /// Workspaces, tabs, splits, what is selected, and the docks with their widths.
         public var layout: WindowLayout
         public var panes: [Pane]
+        /// The ticket in the Tickets panel, as it was last read. Nil when
+        /// there was none, and in files saved before it was kept.
+        public var ticket: AgentTicket?
 
-        public init(frame: Frame, layout: WindowLayout, panes: [Pane]) {
+        public init(frame: Frame, layout: WindowLayout, panes: [Pane], ticket: AgentTicket? = nil) {
             self.frame = frame
             self.layout = layout
             self.panes = panes
+            self.ticket = ticket
         }
 
         public func pane(_ id: PaneID) -> Pane? { panes.first { $0.id == id } }

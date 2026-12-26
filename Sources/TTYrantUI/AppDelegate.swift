@@ -64,17 +64,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The docks of the window closed last, for the next window when none is open.
     private var lastDocks: [DockEdge: Dock]?
 
-    /// Tests hand over a store of their own.
+    /// Tests hand over stores of their own.
     init(
         connections: ConnectionStore, panels: PanelStore = PanelStore(), macros: MacroStore = MacroStore(fileURL: nil),
-        plugins: PluginStore = PluginStore()
+        plugins: PluginStore = PluginStore(), agents: AgentStore? = nil
     ) {
         self.connections = connections
         self.macros = macros
         self.panels = panels
         self.plugins = plugins
         let client = accounts.client { [appearanceStore] in appearanceStore.appearance.gitHubFallsBackToCLI }
-        agents = AgentStore(
+        self.agents = agents ?? AgentStore(
             defaults: .standard, archive: TurnArchive.standardDirectory, usage: UsageRecorder(), client: client)
         super.init()
     }
@@ -132,7 +132,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if accounts.canSignIn { agents.showSignIn = { [weak self] in _ = self?.showSettings(page: "accounts") } }
         agents.tickets.plugins = { [plugins] in plugins.ticketPlugins }
         agents.tickets.mark = { [plugins] id in plugins.entries.first { $0.id == id }?.mark }
-        plugins.onTicketsReady = { [agents] in agents.tickets.retry(now: true) }
+        agents.tickets.isStarting = { [plugins] in plugins.isStartingTickets($0) }
+        plugins.onTicketsReady = { [weak self, agents] in
+            agents.tickets.retry(now: true)
+            self?.controllers.forEach { $0.ticketsModel.pluginsReady() }
+        }
         plugins.start()
         accounts.onSignedIn = { [weak self] place in
             // The browser is in front, and the user is done there. Activating

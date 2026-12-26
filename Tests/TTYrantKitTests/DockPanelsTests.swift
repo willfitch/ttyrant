@@ -168,4 +168,34 @@ import Testing
         #expect(layout.docks[.left]?.lower == nil)
         #expect(layout.docks[.right]?.length == 416)
     }
+
+    /// A state file at version 2, before the ticket on show was kept, and
+    /// one with a ticket saved before there was a count of comments.
+    @Test func aVersionTwoStateUpgradesAndATicketReads() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent("state.json")
+        let id = #"{"rawValue": "6F1B2C3D-0000-4000-8000-000000000001"}"#
+        func file(_ version: Int, _ ticket: String = "") -> Data {
+            Data("""
+                {"endedCleanly": true, "version": \(version),
+                 "windows": [{"frame": {"height": 600, "width": 900, "x": 10, "y": 20}, \(ticket)
+                   "layout": {"docks": [], "selectedWorkspace": \(id), "workspaces": [{"id": \(id), "selectedTab": \(id),
+                     "tabs": [{"activePane": \(id), "id": \(id), "root": {"pane": {"_0": \(id)}}}], "title": "Workspace 1"}]},
+                   "panes": [{"directory": "/tmp", "id": \(id)}]}]}
+                """.utf8)
+        }
+        try file(2).write(to: url)
+        let old = try #require(SavedState.load(from: url))
+        #expect(old.windows.count == 1 && old.windows.first?.ticket == nil)
+        #expect(FileManager.default.fileExists(atPath: url.path + ".v2.bak"))
+
+        try file(3, """
+            "ticket": {"plugin": "p", "ticket": "1", "key": "KEY-1", "title": "One", "url": "https://example.com/1",
+              "status": "Open", "progress": "toDo", "reason": "pasted", "isRemoved": false},
+            """).write(to: url)
+        let ticket = try #require(SavedState.load(from: url)?.windows.first?.ticket)
+        #expect(ticket.key == "KEY-1" && ticket.commentCount == nil)
+    }
 }

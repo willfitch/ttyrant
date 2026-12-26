@@ -425,6 +425,13 @@ final class PluginStore {
         entries.contains { $0.isOn && $0.supervisor?.plugin.manifest.declares(nil, for: PluginRole.tickets.rawValue) == true }
     }
 
+    /// Whether a plugin is on and its ticket patterns are still being prepared.
+    func isStartingTickets(_ id: String) -> Bool {
+        entries.contains {
+            $0.id == id && $0.isOn && $0.tickets == nil && $0.supervisor?.plugin.manifest.ticketPatterns.isEmpty == false
+        }
+    }
+
     /// Those that are on and find tickets.
     var ticketPlugins: [TicketPlugin] {
         entries.compactMap { entry -> TicketPlugin? in
