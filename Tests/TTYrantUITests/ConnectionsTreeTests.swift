@@ -197,6 +197,37 @@ private func waitFor(_ condition: () -> Bool) async {
         #expect(!app.panels.isOn(TerminalWindowController.connectionsPanel))
     }
 
+    @Test func backAndForwardDimAtTheEndsOfTheHistory() async {
+        let (app, controller) = window(await openModel())
+        defer { controller.window?.close() }
+        _ = app
+        func ends() -> [Bool] { [ActionID.goBack, .goForward].map { AppDelegate.isAtAnEnd($0, of: controller) } }
+        #expect(ends() == [true, true])
+        controller.connectionsModel.visit("a")
+        controller.connectionsModel.visit("b")
+        #expect(ends() == [false, true])
+        controller.goBack()
+        #expect(ends() == [true, false])
+        #expect(AppDelegate.isAtAnEnd(.goBack, of: nil))
+        #expect(!AppDelegate.isAtAnEnd(.focusNextPane, of: controller))
+    }
+
+    @Test func aRowFoundIsNoMoveInAPanelThatIsGone() async {
+        let model = await openModel()
+        let panels = PanelStore(panels: PanelStore.builtIn.map { panel in
+            var panel = panel
+            if panel.id == TerminalWindowController.connectionsPanel { panel.isAvailable = { false } }
+            return panel
+        })
+        let app = AppDelegate(connections: model.store, panels: panels)
+        let controller = TerminalWindowController(app: app, docks: TerminalWindowController.defaultDocks)
+        defer { controller.window?.close() }
+        controller.connectionsModel.visit("a")
+        controller.reveal(connectionsRow: "b", under: [])
+        #expect(!controller.history.canGoBack)
+        #expect(controller.connectionsModel.selected == "a")
+    }
+
     @Test func openingARowIsAMoveAndPassingOneIsNot() async {
         let model = await openModel()
         var visited: [String] = []

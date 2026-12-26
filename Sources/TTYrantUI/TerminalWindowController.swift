@@ -2611,6 +2611,8 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
     func reveal(connectionsRow path: String, under parents: [String]) {
         window?.makeKeyAndOrderFront(nil)
         showPanel(Self.connectionsPanel)
+        // A panel that is gone is not shown, and went nowhere.
+        guard layout.isShowing(Self.connectionsPanel) else { return }
         connectionsModel.show(path, under: parents)
         history.visit(ConnectionsPanelModel.Place(path: path, parents: parents), in: Self.connectionsPanel)
         keyboardPanels[Self.connectionsPanel]?.takeKeyboard()

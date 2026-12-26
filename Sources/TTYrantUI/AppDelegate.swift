@@ -1021,6 +1021,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    /// Whether an action is Back or Forward with nothing that way in the window's history.
+    static func isAtAnEnd(_ action: ActionID, of controller: TerminalWindowController?) -> Bool {
+        switch action {
+        case .goBack: controller?.history.canGoBack != true
+        case .goForward: controller?.history.canGoForward != true
+        default: false
+        }
+    }
+
     private func handleBindingWithoutMenuItem(_ chord: KeyChord) -> Bool {
         switch store.keybindings.bindings[chord] {
         case .sendText(let text):
@@ -1031,6 +1040,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             run(command)
             return true
         case .action(let action):
+            // The key of a dimmed menu item would go on to the terminal.
+            if Self.isAtAnEnd(action, of: activeController) { return true }
             // The chord shown in the menu is left to the menu, when the menu
             // gets to see it.
             guard !actionsInMenus.contains(action) || store.keybindings.chord(for: action) != chord
@@ -1163,8 +1174,9 @@ extension AppDelegate: NSMenuDelegate {
 
 extension AppDelegate: NSMenuItemValidation {
     /// Every item stays enabled but Check for Updates…, which a build that
-    /// does not update itself turns off, and saving a query, whose keys go on
-    /// to the terminal when no query tab is active; the broadcast item is
+    /// does not update itself turns off, saving a query, whose keys go on to
+    /// the terminal when no query tab is active, and Back and Forward at the
+    /// ends of the history, whose keys do not; the broadcast item is
     /// checked while the selected tab's bar is open.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.representedObject as? String {
@@ -1176,6 +1188,8 @@ extension AppDelegate: NSMenuItemValidation {
             let isSave = item.representedObject as? String == ActionID.saveQuery.rawValue
             if let query = pane as? QueryPane { return query.viewTab == nil || isSave }
             return (pane is any ReviewedPane || pane is MacroPane) && isSave
+        case ActionID.goBack.rawValue: return !Self.isAtAnEnd(.goBack, of: activeController)
+        case ActionID.goForward.rawValue: return !Self.isAtAnEnd(.goForward, of: activeController)
         case ActionID.checkForUpdates.rawValue:
             return Updater.shared.isRunning
         default:
