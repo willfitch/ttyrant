@@ -1034,7 +1034,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
         var shown: [BroadcastBar.Pane] = []
         for (index, terminal) in terminals.enumerated() {
             let isTarget = broadcast.isTarget(terminal.id)
-            terminal.pane.broadcastChip = (index + 1, isTarget)
+            terminal.pane.broadcastChip = (index + 1, terminal.pane.title, isTarget)
             terminal.pane.onBroadcastChipClick = { [weak self] in self?.toggleTarget(terminal.id) }
             shown.append(.init(id: terminal.id, number: index + 1, title: terminal.pane.title, isTarget: isTarget))
         }

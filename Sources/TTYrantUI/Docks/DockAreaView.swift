@@ -624,6 +624,7 @@ private final class DockStripButton: NSView {
             guard badge != oldValue else { return }
             badgeLabel.stringValue = badge > 9 ? "9+" : "\(badge)"
             badgeLabel.isHidden = badge == 0
+            describe()
             needsLayout = true
         }
     }
@@ -665,7 +666,14 @@ private final class DockStripButton: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    /// Tells VoiceOver whether its panel is on show, and the count.
+    private func describe() {
+        let count = badge == 0 ? nil : badge == 1 ? "1 needs you" : "\(badge) need you"
+        setAccessibilityValue([isOn ? "Shown" : "Hidden", count].compactMap { $0 }.joined(separator: ", "))
+    }
+
     func refresh() {
+        describe()
         // Lit in the accent color while its panel is open, as IntelliJ does.
         let hover = NSColor.part(.text, on: .border).withAlphaComponent(0.09)
         layer?.backgroundColor = (isOn ? NSColor.part(.accent, on: .border) : isHovered ? hover : .clear).cgColor
