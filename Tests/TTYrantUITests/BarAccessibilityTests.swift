@@ -18,6 +18,8 @@ import Testing
         func tabBar(_ bar: TabBarView, close id: TabID) {}
         func tabBar(_ bar: TabBarView, move id: TabID, to index: Int) {}
         func tabBarNewTab(_ bar: TabBarView) {}
+        func tabBarGoBack(_ bar: TabBarView) {}
+        func tabBarGoForward(_ bar: TabBarView) {}
         func tabBarSearchTabs(_ bar: TabBarView) {}
         func tabBar(_ bar: TabBarView, tearOff id: TabID, at screenPoint: NSPoint) {}
         func tabBar(_ bar: TabBarView, give id: TabID, to target: TabBarView, at index: Int) {}

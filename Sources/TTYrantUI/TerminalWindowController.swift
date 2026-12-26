@@ -42,6 +42,12 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
     /// The panels that can have the keyboard, by id: those "Next in Side
     /// Panel" steps through.
     let keyboardPanels: [String: any KeyboardPanel]
+    /// The panels that take part in the history.
+    private let historyPanels: [String: any HistoryPanel]
+    /// Where the side panels have been.
+    private(set) var history = PanelHistory<AnyHashable>() {
+        didSet { tabBar.show(canGoBack: history.canGoBack, canGoForward: history.canGoForward) }
+    }
     private let git = GitMonitor()
     /// How the Diff panel asks git for a change, from the settings.
     private var diffOptions = GitDiff.Options()
@@ -99,6 +105,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
         connectionsModel = ConnectionsPanelModel(store: app.connections)
         macrosModel = MacrosPanelModel(store: app.macros)
         ticketsModel = TicketsPanelModel(finder: app.agents.tickets)
+        historyPanels = [Self.connectionsPanel: connectionsModel]
         let workspaces = WorkspacesPanelView.hosted(workspacesModel)
         workspacesView = workspaces
         let gitView = GitPanelView.hosted(gitModel)
@@ -200,6 +207,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
         agentsModel.onHide = { [weak self] in self?.hidePanel(Self.agentsPanel) }
         wireMacrosPanel()
         connectionsModel.onHide = { [weak self] in self?.hidePanel(Self.connectionsPanel) }
+        connectionsModel.onVisit = { [weak self] in self?.history.visit($0, in: Self.connectionsPanel) }
         connectionsModel.onNew = { [weak self] in self?.showConnectionSheet(editing: nil) }
         connectionsModel.onEdit = { [weak self] in self?.showConnectionSheet(editing: $0) }
         connectionsModel.onRemove = { [weak self] id in Task { await self?.removeConnection(id) } }
@@ -1638,6 +1646,34 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
         showDocks()
     }
 
+    // MARK: History
+
+    /// Undoes the last move in the side panels.
+    func goBack() { travel { $0.goBack($1) } }
+
+    /// Makes the move again that was undone last.
+    func goForward() { travel { $0.goForward($1) } }
+
+    private func travel(_ step: (inout PanelHistory<AnyHashable>, (String, AnyHashable) -> Bool) -> Bool) {
+        // On a copy, as a panel may look at the history while it goes.
+        var traveled = history
+        if step(&traveled, go) { history = traveled }
+    }
+
+    /// Takes a panel to a place, and shows it if it was hidden. False when
+    /// that changes nothing on screen, or the panel is turned off.
+    private func go(_ panel: String, to place: AnyHashable) -> Bool {
+        guard !absentPanels.contains(panel), let model = historyPanels[panel] else { return false }
+        let isShown = layout.isShowing(panel)
+        if isShown, model.isAt(place) { return false }
+        guard model.go(to: place) else { return false }
+        guard !isShown else { return true }
+        showPanel(panel)
+        // The panel it took the place of may have had the keyboard.
+        if window?.firstResponder === window { focusActivePane() }
+        return true
+    }
+
     /// Draws the docks as the model has them, and tells the panels that
     /// mark what is on show.
     private func showDocks() {
@@ -2601,7 +2637,10 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
     func reveal(connectionsRow path: String, under parents: [String]) {
         window?.makeKeyAndOrderFront(nil)
         showPanel(Self.connectionsPanel)
+        // A panel that is gone is not shown, and went nowhere.
+        guard layout.isShowing(Self.connectionsPanel) else { return }
         connectionsModel.show(path, under: parents)
+        history.visit(ConnectionsPanelModel.Place(path: path, parents: parents), in: Self.connectionsPanel)
         keyboardPanels[Self.connectionsPanel]?.takeKeyboard()
     }
 
@@ -2751,6 +2790,8 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
     }
 
     func tabBarNewTab(_ bar: TabBarView) { app?.perform(.newTab) }
+    func tabBarGoBack(_ bar: TabBarView) { goBack() }
+    func tabBarGoForward(_ bar: TabBarView) { goForward() }
 
     func tabBarSearchTabs(_ bar: TabBarView) { app?.searchTabs(from: self) }
 

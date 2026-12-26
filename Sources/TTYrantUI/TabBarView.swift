@@ -80,6 +80,8 @@ protocol TabBarDelegate: AnyObject {
     func tabBar(_ bar: TabBarView, close id: TabID)
     func tabBar(_ bar: TabBarView, move id: TabID, to index: Int)
     func tabBarNewTab(_ bar: TabBarView)
+    func tabBarGoBack(_ bar: TabBarView)
+    func tabBarGoForward(_ bar: TabBarView)
     /// The count of tabs was clicked.
     func tabBarSearchTabs(_ bar: TabBarView)
     /// The tab was dropped away from every tab bar, at a point on the screen.
@@ -104,7 +106,10 @@ protocol TabBarDelegate: AnyObject {
 final class TabBarView: NSView {
     static let height: CGFloat = 44
     /// Room for the window's close, minimize and zoom buttons.
-    private static let leadingInset: CGFloat = 78
+    private static let windowButtonsWidth: CGFloat = 78
+    private static let historyButtonWidth: CGFloat = 26
+    /// Where the tabs start: after the window's buttons, Back and Forward.
+    static let leadingInset = windowButtonsWidth + 2 * historyButtonWidth + 6
     private static let maximumTabWidth: CGFloat = 240
     /// Tabs shrink to this and no further: past it the bar scrolls.
     static let minimumTabWidth: CGFloat = 160
@@ -143,7 +148,7 @@ final class TabBarView: NSView {
         layer?.backgroundColor = NSColor.part(.tabBar).cgColor
         strip.layer?.backgroundColor = ChromeColors.shared.border.cgColor
         dropIndicator.layer?.backgroundColor = NSColor.part(.accent).cgColor
-        addButton.contentTintColor = NSColor.part(.secondaryText)
+        for button in [addButton, backButton, forwardButton] { button.contentTintColor = NSColor.part(.secondaryText) }
         // Their text turns over with a light theme.
         views.values.forEach { $0.refresh() }
         leadingFade.needsDisplay = true
@@ -154,6 +159,9 @@ final class TabBarView: NSView {
         didSet { views.values.forEach { $0.font = font } }
     }
     private let addButton: NSButton
+    /// Through where the side panels have been.
+    let backButton = NSButton(image: Icon.chevronLeft.image(description: "Back"), target: nil, action: nil)
+    let forwardButton = NSButton(image: Icon.chevronRight.image(description: "Forward"), target: nil, action: nil)
     /// Lists every tab, to jump to one; shown only when they do not all fit.
     private let listButton = TabCountButton()
     /// Holds the tabs. Its bounds start at the scroll offset, so the tabs
@@ -204,6 +212,17 @@ final class TabBarView: NSView {
         addButton.action = #selector(addTab)
         addSubview(addButton)
 
+        for (button, title, action) in [
+            (backButton, "Back", #selector(goBack)), (forwardButton, "Forward", #selector(goForward)),
+        ] {
+            button.isBordered = false
+            button.toolTip = title
+            button.target = self
+            button.action = action
+            button.isEnabled = false
+            addSubview(button)
+        }
+
         listButton.onClick = { [weak self] in
             guard let self else { return }
             delegate?.tabBarSearchTabs(self)
@@ -244,6 +263,15 @@ final class TabBarView: NSView {
         } else {
             window?.performDrag(with: event)
         }
+    }
+
+    @objc private func goBack() { delegate?.tabBarGoBack(self) }
+    @objc private func goForward() { delegate?.tabBarGoForward(self) }
+
+    /// Dims the button of a way there is nothing in.
+    func show(canGoBack: Bool, canGoForward: Bool) {
+        backButton.isEnabled = canGoBack
+        forwardButton.isEnabled = canGoForward
     }
 
     @objc private func addTab() { delegate?.tabBarNewTab(self) }
@@ -394,6 +422,11 @@ final class TabBarView: NSView {
         let buttonHeight = bounds.height - Self.stripHeight - Self.topGap
         let addX = overflows ? clipFrame.maxX : Self.leadingInset + CGFloat(shown.count) * width
         addButton.frame = NSRect(x: addX, y: Self.stripHeight, width: Self.addButtonWidth, height: buttonHeight)
+        for (index, button) in [backButton, forwardButton].enumerated() {
+            button.frame = NSRect(
+                x: Self.windowButtonsWidth + CGFloat(index) * Self.historyButtonWidth, y: Self.stripHeight,
+                width: Self.historyButtonWidth, height: buttonHeight)
+        }
         listButton.frame = NSRect(
             x: addX + Self.addButtonWidth, y: Self.stripHeight, width: Self.listButtonWidth, height: buttonHeight)
         listButton.isHidden = !overflows

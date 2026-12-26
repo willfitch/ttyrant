@@ -58,7 +58,10 @@ extension ConnectionsPanelModel {
     // MARK: Rows
 
     /// Every row on show, top to bottom.
-    var rows: [ConnectionsRow] {
+    var rows: [ConnectionsRow] { rows(open: expanded) }
+
+    /// The rows there would be with these open.
+    private func rows(open: Set<String>) -> [ConnectionsRow] {
         var rows: [ConnectionsRow] = []
         for connection in store.saved.connections {
             let id = connection.id
@@ -74,15 +77,15 @@ extension ConnectionsPanelModel {
             case .connecting: note(.connecting)
             case .failed(let message): note(.connectionFailed(message))
             case .connected(_, nil, _):
-                addContents(to: &rows, of: id, database: nil, parent: id, depth: 1)
+                addContents(to: &rows, of: id, database: nil, parent: id, depth: 1, open: open)
             case .connected(_, let databases?, _):
                 for database in databases {
                     let path = "\(id)/\(database)"
-                    let isOpen = expanded.contains(path)
+                    let isOpen = open.contains(path)
                     rows.append(ConnectionsRow(
                         id: path, parent: id, depth: 1, connection: id, database: database, content: .database(database),
                         canOpen: true, isOpen: isOpen))
-                    if isOpen { addContents(to: &rows, of: id, database: database, parent: path, depth: 2) }
+                    if isOpen { addContents(to: &rows, of: id, database: database, parent: path, depth: 2, open: open) }
                 }
             }
         }
@@ -91,7 +94,8 @@ extension ConnectionsPanelModel {
 
     /// A database's schemas, or where reading them has got to, then its queries.
     private func addContents(
-        to rows: inout [ConnectionsRow], of id: String, database: String?, parent: String, depth: Int
+        to rows: inout [ConnectionsRow], of id: String, database: String?, parent: String, depth: Int,
+        open: Set<String>
     ) {
         let path = "\(id)/\(database ?? "")"
         func row(
@@ -100,7 +104,7 @@ extension ConnectionsPanelModel {
         ) -> ConnectionsRow {
             ConnectionsRow(
                 id: rowID, parent: parent, depth: depth, connection: id, database: database, schema: schema,
-                content: content, canOpen: canOpen, isOpen: canOpen && expanded.contains(rowID))
+                content: content, canOpen: canOpen, isOpen: canOpen && open.contains(rowID))
         }
         func addFolders(_ nodes: [CatalogNode], schema: String?, path: String, parent: String, depth: Int) {
             for folder in folders(nodes, schema: schema, on: id) {
@@ -220,6 +224,48 @@ extension ConnectionsPanelModel {
     /// The selected row, while it is on show.
     var selectedRow: ConnectionsRow? { rows.first { $0.id == selected && $0.name != nil } }
 
+    // MARK: History
+
+    /// A row gone to, with those above it, which have to be open to show it.
+    struct Place: Hashable {
+        let path: String
+        let parents: [String]
+
+        static func == (one: Place, other: Place) -> Bool { one.path == other.path }
+        func hash(into hasher: inout Hasher) { hasher.combine(path) }
+    }
+
+    /// Selects a row the user went to: one clicked or opened, and not one
+    /// passed with the arrow keys.
+    func visit(_ path: String) {
+        selected = path
+        let rows = rows
+        var parents: [String] = []
+        var above = rows.first { $0.id == path }?.parent
+        while let id = above {
+            parents.append(id)
+            above = rows.first { $0.id == id }?.parent
+        }
+        onVisit(Place(path: path, parents: parents))
+    }
+
+    func isAt(_ place: AnyHashable) -> Bool {
+        (place.base as? Place).map { $0.path == selected && selectedRow != nil } ?? false
+    }
+
+    func go(to place: AnyHashable) -> Bool {
+        guard let place = place.base as? Place,
+            let row = rows(open: expanded.union(place.parents)).first(where: { $0.id == place.path }), row.name != nil
+        else { return false }
+        // Queries are listed under a database that is closed too, but opening
+        // it would say that it is being read.
+        if row.depth > 0, store.catalog(row.connection, database: row.database) == nil {
+            guard case .database = row.content else { return false }
+        }
+        show(place.path, under: place.parents)
+        return true
+    }
+
     // MARK: What a row does
 
     /// Opens a row, as its chevron does. A connection has none: it is turned on.
@@ -245,6 +291,7 @@ extension ConnectionsPanelModel {
 
     /// What a double click or Return does.
     func activate(_ row: ConnectionsRow) {
+        visit(row.id)
         switch row.content {
         case .connection:
             open(row)

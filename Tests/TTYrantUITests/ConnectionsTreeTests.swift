@@ -123,6 +123,123 @@ private func waitFor(_ condition: () -> Bool) async {
         #expect(Set(model.rows.map(\.id)).count == model.rows.count)
     }
 
+    // MARK: History
+
+    private static let tables = "a/app/shop/Tables"
+
+    /// The model in a window of its own, with rows already gone to.
+    private func window(
+        _ model: ConnectionsPanelModel, showing docks: [DockEdge: Dock] = TerminalWindowController.defaultDocks
+    ) -> (AppDelegate, TerminalWindowController) {
+        let app = AppDelegate(connections: model.store, panels: PanelStore())
+        let controller = TerminalWindowController(app: app, docks: docks)
+        controller.connectionsModel.expanded = model.expanded
+        return (app, controller)
+    }
+
+    @Test func backAndForwardSelectRowsAndRunNothing() async throws {
+        let driver = TreeDriver()
+        let (app, controller) = window(await openModel(driver))
+        defer { controller.window?.close() }
+        _ = app
+        let tree = controller.connectionsModel
+        let before = driver.server.state.withLock { ($0.connects, $0.ran) }
+        let tabs = controller.layout.tabs.count
+        for row in ["a", "a/app", Self.tables + "/order", Self.tables + "/orders"] { tree.visit(row) }
+        // Passed on the way, and not gone to.
+        tree.press(.down)
+        // What the row is under was closed since.
+        tree.expanded = []
+        controller.goBack()
+        #expect(tree.selected == Self.tables + "/order")
+        #expect(tree.selectedRow != nil)
+        #expect(controller.layout.isShowing(TerminalWindowController.connectionsPanel))
+        controller.goBack()
+        controller.goBack()
+        #expect(tree.selected == "a")
+        #expect(!controller.tabBar.backButton.isEnabled && controller.tabBar.forwardButton.isEnabled)
+        controller.goBack()
+        #expect(tree.selected == "a")
+        controller.tabBar.forwardButton.performClick(nil)
+        #expect(tree.selected == "a/app")
+        #expect(driver.server.state.withLock { ($0.connects, $0.ran) } == before)
+        #expect(controller.layout.tabs.count == tabs)
+    }
+
+    @Test func backPassesOverRowsThatAreGone() async throws {
+        let (app, controller) = window(await openModel())
+        defer { controller.window?.close() }
+        let tree = controller.connectionsModel
+        for row in ["b", Self.tables + "/gone", Self.tables + "/order", "a/other"] { tree.visit(row) }
+        controller.goBack()
+        #expect(tree.selected == Self.tables + "/order")
+        controller.goBack()
+        #expect(tree.selected == "b")
+        controller.goForward()
+        #expect(tree.selected == Self.tables + "/order")
+        // Off, the connection has no rows below it, and it is not turned on again.
+        tree.visit("b")
+        app.connections.disconnect("a")
+        controller.goBack()
+        #expect(tree.selected == "b")
+        #expect(app.connections.state("a") == .disconnected)
+    }
+
+    @Test func backLeavesAPanelThatIsTurnedOff() async throws {
+        let (app, controller) = window(await openModel())
+        defer { controller.window?.close() }
+        let tree = controller.connectionsModel
+        tree.visit("a")
+        tree.visit("b")
+        app.panels.set(TerminalWindowController.connectionsPanel, on: false)
+        controller.goBack()
+        #expect(tree.selected == "b")
+        #expect(!app.panels.isOn(TerminalWindowController.connectionsPanel))
+    }
+
+    @Test func backAndForwardDimAtTheEndsOfTheHistory() async {
+        let (app, controller) = window(await openModel())
+        defer { controller.window?.close() }
+        _ = app
+        func ends() -> [Bool] { [ActionID.goBack, .goForward].map { AppDelegate.isAtAnEnd($0, of: controller) } }
+        #expect(ends() == [true, true])
+        controller.connectionsModel.visit("a")
+        controller.connectionsModel.visit("b")
+        #expect(ends() == [false, true])
+        controller.goBack()
+        #expect(ends() == [true, false])
+        #expect(AppDelegate.isAtAnEnd(.goBack, of: nil))
+        #expect(!AppDelegate.isAtAnEnd(.focusNextPane, of: controller))
+    }
+
+    @Test func aRowFoundIsNoMoveInAPanelThatIsGone() async {
+        let model = await openModel()
+        let panels = PanelStore(panels: PanelStore.builtIn.map { panel in
+            var panel = panel
+            if panel.id == TerminalWindowController.connectionsPanel { panel.isAvailable = { false } }
+            return panel
+        })
+        let app = AppDelegate(connections: model.store, panels: panels)
+        let controller = TerminalWindowController(app: app, docks: TerminalWindowController.defaultDocks)
+        defer { controller.window?.close() }
+        controller.connectionsModel.visit("a")
+        controller.reveal(connectionsRow: "b", under: [])
+        #expect(!controller.history.canGoBack)
+        #expect(controller.connectionsModel.selected == "a")
+    }
+
+    @Test func openingARowIsAMoveAndPassingOneIsNot() async {
+        let model = await openModel()
+        var visited: [String] = []
+        model.onVisit = { visited.append($0.path) }
+        model.selected = "a/app/shop"
+        model.press(.down)
+        model.press(.down)
+        #expect(visited.isEmpty)
+        model.press(.enter)
+        #expect(visited == [Self.tables + "/order"])
+    }
+
     @Test func anExtensionsFunctionsAreNotListed() async {
         let model = await openModel()
         let folder = "a/app/shop/Functions"

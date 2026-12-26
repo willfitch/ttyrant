@@ -29,6 +29,7 @@ enum Icon: String, CaseIterable {
     case checkmarkCircle = "essential/check-circle/line"
     case checkmarkCircleFilled = "essential/check-circle/solid"
     case chevronDown = "arrows/chevron-down/solid"
+    case chevronLeft = "arrows/chevron-left/solid"
     case chevronRight = "arrows/chevron-right/solid"
     case chip = "media/cpu/solid"
     case circle = "essential/circle/solid"
