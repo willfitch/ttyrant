@@ -12,8 +12,8 @@ public enum DroppedImages {
     public static func save(png: Data, in directory: URL = standardDirectory, now: Date = Date()) throws -> URL {
         let stamp = now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).timeSeparator(.omitted))
         let file = directory.appendingPathComponent("dropped-\(stamp)-\(UUID().uuidString.prefix(4)).png")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try png.write(to: file)
+        try PrivateFiles.createFolder(at: directory)
+        try PrivateFiles.write(png, to: file)
         return file
     }
 

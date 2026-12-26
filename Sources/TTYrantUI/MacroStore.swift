@@ -22,7 +22,7 @@ final class MacroStore {
     func start() {
         guard let fileURL, file == nil else { return }
         // A command may name hosts and accounts: no one else needs them.
-        let file = WatchedFile(url: fileURL, format: .macros, isPrivate: true) { [weak self] data in
+        let file = WatchedFile(url: fileURL, format: .macros) { [weak self] data in
             self?.saved = SavedMacros(json: data)
         }
         self.file = file

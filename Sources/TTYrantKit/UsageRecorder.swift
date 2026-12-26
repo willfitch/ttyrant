@@ -105,9 +105,8 @@ public final class UsageRecorder: @unchecked Sendable {
                     lock.withLock { isWritable = false }
                     return
                 }
-                try FileManager.default.createDirectory(
-                    at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try UsageIndex.format.stamped(JSONEncoder().encode(changed)).write(to: file, options: .atomic)
+                try PrivateFiles.createFolder(at: file.deletingLastPathComponent())
+                try PrivateFiles.write(UsageIndex.format.stamped(JSONEncoder().encode(changed)), to: file)
             } catch {
                 lock.withLock { isChanged = true }
                 NSLog("Could not save the usage by day: \(error)")

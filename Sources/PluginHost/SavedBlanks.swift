@@ -42,9 +42,7 @@ extension PluginFolders {
         guard FileFormat.pluginBlanks.allowsWriting(over: try? Data(contentsOf: file)), let data = try? encoder.encode(saved)
         else { return }
         // The names of projects and accounts are nobody else's to read.
-        try? FileManager.default.createDirectory(
-            at: file.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        try? FileFormat.pluginBlanks.stamped(data).write(to: file, options: .atomic)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        try? PrivateFiles.createFolder(at: file.deletingLastPathComponent())
+        try? PrivateFiles.write(FileFormat.pluginBlanks.stamped(data), to: file)
     }
 }

@@ -190,10 +190,8 @@ final class PluginStore {
                 entry?.mark = mark.flatMap(NSImage.init(data:)).flatMap { $0.isValid ? $0 : nil }
             }
             if !plugin.manifest.ticketPatterns.isEmpty { Task { await prepareMatcher(of: entry) } }
-            // Sites and account names are no secrets, but no other account needs them.
             let file = WatchedFile(
-                url: settingsFolder.appendingPathComponent("\(entry.id)/settings.json"), format: .pluginSettings,
-                isPrivate: true
+                url: settingsFolder.appendingPathComponent("\(entry.id)/settings.json"), format: .pluginSettings
             ) { [weak self, weak entry] data in
                 guard let entry, entry.read(data) else { return }
                 self?.changed(entry)

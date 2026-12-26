@@ -191,11 +191,11 @@ public struct TurnArchive: Codable, Equatable, Sendable {
             try? FileManager.default.removeItem(at: url)
             return
         }
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try PrivateFiles.createFolder(at: directory)
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.sortedKeys]
-        try Self.format.stamped(encoder.encode(self)).write(to: url, options: .atomic)
+        try PrivateFiles.write(Self.format.stamped(encoder.encode(self)), to: url)
     }
 
     /// Where the turn that began at `started` is among the saved ones. The

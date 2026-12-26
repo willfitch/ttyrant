@@ -74,15 +74,13 @@ public struct SavedQueryFiles: Sendable {
         return String(bytes: bytes, encoding: .utf8)
     }
 
-    /// Writes it, over what was there. Its folders are its owner's alone, as
-    /// the connections file is. A disk that keeps no attributes loses the
+    /// Writes it, over what was there. It and its folders are its
+    /// owner's alone, as the connections file is. A disk that keeps no attributes loses the
     /// schema and not the text.
     public func save(_ text: String, as query: SavedQuery, schema: String? = nil) throws {
-        try FileManager.default.createDirectory(
-            at: folder(connection: query.connection, database: query.database), withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o700])
+        try PrivateFiles.createFolder(at: folder(connection: query.connection, database: query.database))
         let url = url(query)
-        try Data(text.utf8).write(to: url, options: .atomic)
+        try PrivateFiles.write(Data(text.utf8), to: url)
         if let schema {
             let bytes = Array(schema.utf8)
             setxattr(url.path, Self.schemaAttribute, bytes, bytes.count, 0, 0)

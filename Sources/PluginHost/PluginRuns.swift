@@ -19,8 +19,8 @@ struct PluginRuns: Sendable {
         guard let plugin = ProcessIdentity(pid), let app = ProcessIdentity(app),
             let data = try? JSONEncoder().encode(Run(plugin: plugin, app: app))
         else { return }
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try? FileFormat.pluginRun.stamped(data).write(to: file(pid), options: .atomic)
+        try? PrivateFiles.createFolder(at: folder)
+        try? PrivateFiles.write(FileFormat.pluginRun.stamped(data), to: file(pid))
     }
 
     func remove(_ pid: pid_t) {
