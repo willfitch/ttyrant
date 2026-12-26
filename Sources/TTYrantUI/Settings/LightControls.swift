@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// macOS's color well. The Appearance page has over twenty, and SwiftUI's
+/// macOS's color well. The Appearance page can have over fifty, and SwiftUI's
 /// `ColorPicker` takes long enough to make for that to be felt.
 struct ColorWell: NSViewRepresentable {
     let title: String
@@ -41,7 +41,8 @@ struct ColorWell: NSViewRepresentable {
 
         @objc func changed(_ well: NSColorWell) {
             // The well reports its color back as it opens; that is not a choice.
-            guard let view, let hex = well.color.hex, hex != view.hex else { return }
+            let shown = view?.hex ?? NSColor.selectedControlColor.hex
+            guard let view, let hex = well.color.hex, hex != shown else { return }
             view.pick(hex)
         }
     }

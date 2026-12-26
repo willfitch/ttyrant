@@ -66,6 +66,52 @@ import Testing
         }
     }
 
+    /// Taking a color back leaves its key out of the file, and the file out of
+    /// the folder when it was the only change to a built-in theme.
+    @Test func aPartTakenBackFollowsItsDefaultAgain() throws {
+        for part in ThemePart.allCases {
+            var theme = soft
+            theme.dark.parts[part] = "#123456"
+            #expect(theme.isSet(part, in: \.dark))
+            #expect(!theme.isSet(part, in: \.light))
+            theme.reset(part, in: \.dark)
+            #expect(!theme.isSet(part, in: \.dark))
+            #expect(theme == soft)
+            #expect(theme.encoded() == nil)
+        }
+        var own = soft.copy(id: "mine", name: "Mine")
+        own.light.parts = [.blocked: "#ff5555", .done: "#55ff55"]
+        own.reset(.blocked, in: \.light)
+        let data = try #require(own.encoded())
+        let object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect((object["light"] as? [String: Any])?["agents"] as? [String: String] == ["done": "#55ff55"])
+    }
+
+    /// Settings says what a part follows; it must be what really moves it.
+    @Test func aPartsSourceIsWhatItFollows() {
+        for part in ThemePart.allCases {
+            var theme = soft
+            switch part.source {
+            case .same(let other):
+                theme.dark.parts[other] = "#123456"
+                #expect(theme.dark.color(of: part) == theme.dark.color(of: other), "\(part)")
+            case .shade(let other):
+                theme.dark.parts[other] = "#123456"
+                #expect(theme.dark.color(of: part) != soft.dark.color(of: part), "\(part)")
+                #expect(theme.dark.color(of: part) != theme.dark.color(of: other), "\(part)")
+            case .systemAccent: #expect(theme.dark.color(of: part) == PartColor(rgb: nil))
+            case nil: #expect(theme.dark.color(of: part).rgb != nil, "\(part)")
+            }
+        }
+    }
+
+    @Test func aSeeThroughColorIsShownAsItLooks() {
+        let (black, white) = (RGB(red: 0, green: 0, blue: 0), RGB(red: 255, green: 255, blue: 255))
+        #expect(PartColor(rgb: white, opacity: 0.2).solid(on: black, accent: white).hex == "#333333")
+        #expect(PartColor(rgb: nil, opacity: 0.2).solid(on: white, accent: black).hex == "#cccccc")
+        #expect(PartColor(rgb: nil).solid(on: black, accent: white) == white)
+    }
+
     @Test func aPartWithAMistakeIsNamed() {
         let bad = Data(##"{"dark": {"agents": {"blocked": "red"}, "turns": 3}}"##.utf8)
         let problem = ThemeLibrary(files: ["soft": bad]).problems["soft"]

@@ -63,10 +63,19 @@ struct CodeColors: Equatable {
     var number: Color
     var comment: Color
 
-    init(_ appearance: Appearance) {
+    /// The sixteen are made for the terminal's background. On a surface that is
+    /// light when that one is dark, or the other way around, they are moved as
+    /// far as it takes to read there.
+    init(_ appearance: Appearance, on surface: ThemeSurface = .center) {
         let palette = appearance.ansiHexes
+        let colors = appearance.colors
+        let background = colors.background(of: surface)
+        let isTurnedOver = background.isLight != colors.background(of: .center).isLight
+        let ink = background.isLight ? RGB(red: 0, green: 0, blue: 0) : RGB(red: 255, green: 255, blue: 255)
         func color(_ index: Int, _ fallback: NSColor) -> Color {
-            Color(nsColor: palette.indices.contains(index) ? NSColor(hex: palette[index]) ?? fallback : fallback)
+            guard palette.indices.contains(index), let own = RGB(hex: palette[index]) else { return Color(nsColor: fallback) }
+            let shown = isTurnedOver ? own.readable(on: background, toward: ink) : own
+            return Color(nsColor: NSColor(hex: shown.hex) ?? fallback)
         }
         keyword = color(13, .systemPurple)
         typeName = color(14, .systemCyan)

@@ -321,7 +321,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, TabB
         gitModel.font = appearance.appFont
         diffModel.font = appearance.appFont
         diffModel.codeFont = appearance.diffFont
-        diffModel.codeColors = CodeColors(appearance)
+        diffModel.codeColors = CodeColors(appearance, on: .panel)
         diffModel.wraps = appearance.diffWraps
         diffModel.colorsSyntax = appearance.diffColorsSyntax
         let options = GitDiff.Options(

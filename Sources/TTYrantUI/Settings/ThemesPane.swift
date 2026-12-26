@@ -186,10 +186,11 @@ private struct ThemeDetails: View {
             })
     }
 
+    private var half: WritableKeyPath<Theme, Theme.Colors> { appearance.systemIsDark ? \.dark : \.light }
+
     /// A well for a color of the half on show.
     private func well(_ title: String, shown: String?, set: @escaping (inout Theme.Colors, String) -> Void) -> ColorWell {
         ColorWell(title: title, hex: shown) { hex in
-            let half = appearance.systemIsDark ? \Theme.dark : \Theme.light
             store.editTheme { set(&$0[keyPath: half], hex) }
         }
     }
@@ -219,10 +220,14 @@ private struct ThemeDetails: View {
                                 ThemeNameField(store: store, id: theme.id).id(theme.id)
                             }
                         }
-                        windowColors
+                        backgrounds
                         terminalColors
+                    }
+                    .disabled(!store.canChangeTheme)
+                    // Its groups open even when the theme cannot be changed.
+                    if isWhole { appColors }
+                    Group {
                         if isWhole {
-                            agentUsage
                             background
                             terminalFont
                             cursor
@@ -265,12 +270,12 @@ private struct ThemeDetails: View {
         }
     }
 
-    private var windowColors: some View {
+    private var backgrounds: some View {
         Section {
             row("App border", shown: appearance.colors.appBorder) { $0.appBorder = $1 }
-            row("Panel background", shown: appearance.colors.panelBackground) { $0.panelBackground = $1 }
+            row("Panels", shown: appearance.colors.panelBackground) { $0.panelBackground = $1 }
         } header: {
-            Text(appearance.systemIsDark ? "Window, dark" : "Window, light")
+            Text(appearance.systemIsDark ? "Backgrounds, dark" : "Backgrounds, light")
         }
     }
 
@@ -296,18 +301,13 @@ private struct ThemeDetails: View {
         }
     }
 
-    private var agentUsage: some View {
-        func stop(_ title: String, _ path: WritableKeyPath<UsageColors, RGB>) -> some View {
-            row(title, shown: appearance.colors.usage[keyPath: path].hex) { colors, hex in
-                if let rgb = RGB(hex: hex) { colors.usage[keyPath: path] = rgb }
+    private var appColors: some View {
+        Section {
+            ForEach(ThemePart.groups, id: \.self) { group in
+                PartGroup(store: store, group: group, half: half)
             }
-        }
-        return Section {
-            stop("With room", \.start)
-            stop("Halfway", \.middle)
-            stop("At the mark", \.full)
         } header: {
-            Text(appearance.systemIsDark ? "Agent usage, dark" : "Agent usage, light")
+            Text(appearance.systemIsDark ? "App colors, dark" : "App colors, light")
         }
     }
 
@@ -384,6 +384,179 @@ private struct ThemeDetails: View {
             Text("App font")
         } footer: {
             Text("For tab titles, panels and the status bar, with every theme.")
+        }
+    }
+}
+
+/// A group of the app's colors, folded until it is asked for: there are too
+/// many to have them all in sight.
+struct PartGroup: View {
+    let store: AppearanceStore
+    let group: String
+    let half: WritableKeyPath<Theme, Theme.Colors>
+    @State var isOpen = false
+
+    private var theme: Theme { store.appearance.theme }
+    private var parts: [ThemePart] { ThemePart.allCases.filter { $0.group == group } }
+    private var title: String { group == "changes" ? "Diff" : group.capitalized }
+
+    /// The three colors of an agent's usage are with the agents' own.
+    private var stops: [UsageStop] { group == "agents" ? UsageStop.all : [] }
+
+    /// The color as it looks in a panel. A theme's file has only solid ones.
+    private func shown(_ part: ThemePart) -> String {
+        let colors = theme[keyPath: half]
+        let accent = NSColor.controlAccentColor.hex.flatMap(RGB.init(hex:)) ?? RGB(red: 0, green: 122, blue: 255)
+        return colors.color(of: part).solid(on: colors.background(of: .panel), accent: accent).hex
+    }
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $isOpen) {
+            // Under the group's name, past the arrow.
+            VStack(alignment: .leading, spacing: 8) {
+                Group {
+                    ForEach(parts, id: \.self) { part in row(part) }
+                    ForEach(stops, id: \.title) { stop in row(stop) }
+                }
+                .disabled(!store.canChangeTheme)
+                if group == "panels" {
+                    Text("For the side panels and the tab bar. The terminals and the app border make their own from their backgrounds, to stay readable.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.leading, 12)
+            .padding(.top, 6)
+        } label: {
+            Button {
+                withAnimation(.easeOut(duration: 0.15)) { isOpen.toggle() }
+            } label: {
+                heading.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var heading: some View {
+        let (usage, original) = (theme[keyPath: half].usage, theme.defaultUsage(in: half))
+        let changed =
+            parts.filter { theme.isSet($0, in: half) }.count
+            + stops.filter { usage[keyPath: $0.path] != original[keyPath: $0.path] }.count
+        let swatches = parts.map(shown) + stops.map { usage[keyPath: $0.path].hex }
+        return HStack(spacing: 8) {
+            Text(title)
+            if changed > 0 { Text("\(changed) changed").foregroundStyle(.secondary) }
+            Spacer(minLength: 8)
+            HStack(spacing: 3) {
+                ForEach(swatches.indices, id: \.self) { index in
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(Color(themeHex: swatches[index]))
+                        .strokeBorder(.primary.opacity(0.2))
+                        .frame(width: 13, height: 13)
+                }
+            }
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func row(_ part: ThemePart) -> some View {
+        row(part.title, shown: shown(part), source: part.sourceText, isSet: theme.isSet(part, in: half)) {
+            $0.reset(part, in: half)
+        } set: {
+            $0[keyPath: half].parts[part] = $1.hex
+        }
+    }
+
+    private func row(_ stop: UsageStop) -> some View {
+        let path = half.appending(path: \.usage).appending(path: stop.path)
+        let original = theme.defaultUsage(in: half)[keyPath: stop.path]
+        return row(stop.title, shown: theme[keyPath: path].hex, source: nil, isSet: theme[keyPath: path] != original) {
+            $0[keyPath: path] = original
+        } set: {
+            $0[keyPath: path] = $1
+        }
+    }
+
+    private func row(
+        _ title: String, shown: String, source: String?, isSet: Bool,
+        reset: @escaping (inout Theme) -> Void, set: @escaping (inout Theme, RGB) -> Void
+    ) -> some View {
+        SettingRow(title: title) {
+            if isSet {
+                Button {
+                    store.editTheme(reset)
+                } label: {
+                    IconView(.reset)
+                }
+                .buttonStyle(.borderless)
+                .help(source.map { "Reset: \($0)" } ?? "Reset to default")
+                .accessibilityLabel("Reset \(title)")
+            } else if let source {
+                Text(source).foregroundStyle(.secondary)
+            }
+            ColorWell(title: title, hex: shown) { hex in
+                if let rgb = RGB(hex: hex) { store.editTheme { set(&$0, rgb) } }
+            }
+        }
+    }
+}
+
+/// The three colors an agent's usage goes through on its way to the mark.
+/// Not `ThemePart`s, as the color between them is a blend.
+private struct UsageStop {
+    let title: String
+    let path: WritableKeyPath<UsageColors, RGB>
+
+    @MainActor static let all = [
+        UsageStop(title: "Usage with room", path: \.start),
+        UsageStop(title: "Usage halfway", path: \.middle),
+        UsageStop(title: "Usage at the mark", path: \.full),
+    ]
+}
+
+extension ThemePart {
+    /// What Settings calls it.
+    var title: String {
+        switch self {
+        case .accent: "Accent"
+        case .tabBar: "Tab bar"
+        case .selectedRow: "Selected row"
+        case .keyboardOutline: "Focus outline"
+        case .success: "Success"
+        case .failure: "Failure"
+        case .warning: "Warning"
+        case .text: "Text"
+        case .secondaryText: "Secondary text"
+        case .faintText: "Faint text"
+        case .rowHover: "Row under the pointer"
+        case .card: "Card"
+        case .separator: "Lines and borders"
+        case .activeAgent: "Active agent"
+        case .working: "Working"
+        case .blocked: "Blocked"
+        case .done: "Done"
+        case .tasks: "Background tasks"
+        case .unread: "Unread"
+        case .turn: "Turn"
+        case .turnHover: "Turn under the pointer"
+        case .runningTurn: "Running turn"
+        case .review: "Waiting for review"
+        case .added: "Added"
+        case .deleted: "Deleted"
+        case .modified: "Modified"
+        case .renamed: "Renamed"
+        case .hunk: "Hunk header"
+        case .merged: "Merged pull request"
+        }
+    }
+
+    /// What it follows when it is not set.
+    var sourceText: String? {
+        switch source {
+        case .systemAccent: "Same as macOS"
+        case .same(let other): "Same as \(other.title)"
+        case .shade(let other): "From \(other.title)"
+        case nil: nil
         }
     }
 }
