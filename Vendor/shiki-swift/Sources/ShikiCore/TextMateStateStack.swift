@@ -250,9 +250,9 @@ public final class StateStackImpl: @unchecked Sendable,
         anchorPos
     }
 
-    public func getRule(_ grammar: any TextMateRuleRegistry) -> Rule {
+    public func getRule(_ grammar: any TextMateRuleRegistry) throws -> Rule {
         guard let rule = grammar.rule(with: ruleID) else {
-            preconditionFailure("No compiled TextMate rule for id \(ruleID)")
+            throw TextMateRuleError.missingRule(ruleID)
         }
         return rule
     }

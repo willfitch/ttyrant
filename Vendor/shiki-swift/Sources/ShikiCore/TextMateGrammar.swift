@@ -120,6 +120,7 @@ public final class Grammar:
     var capturesUntil: UInt64?
 
     private var rootID: RuleID?
+    private var unusable: Error?
     private var lastRuleID = 0
     private var ruleIDToDescriptor: [Rule?] = [nil]
     private var includedGrammars: [ScopeName: RawGrammar] = [:]
@@ -248,25 +249,50 @@ public final class Grammar:
         )
     }
 
+    /// TTYrant: how deep its rules were in each other when they were compiled.
+    public var deepestRulesInside: Int { ruleFactory.deepestRulesInside }
+
     /// Compiles the root descriptor before collecting injections. This order
     /// is observable in rule IDs and matches the renderer/worker determinism
     /// guarantee in `vscode-textmate`.
     @discardableResult
-    public func prepareForTokenization() -> RuleID {
+    /// TTYrant: throws for a grammar that cannot be read with, each time:
+    /// one with rules too deep in each other, or with a rule that only lists
+    /// others in its own list. Reading with those ended the process.
+    public func prepareForTokenization() throws -> RuleID {
+        if let unusable {
+            throw unusable
+        }
         if let rootID {
             return rootID
         }
-        guard let root = grammar.repository["$self"] else {
-            preconditionFailure("Initialized TextMate grammar has no $self rule")
+        do {
+            guard let root = grammar.repository["$self"] else {
+                throw TextMateRuleError.missingRoot
+            }
+            let result = ruleFactory.getCompiledRuleID(
+                root,
+                helper: self,
+                repository: grammar.repository
+            )
+            _ = getInjections()
+            guard !ruleFactory.isTooDeep else {
+                throw TextMateRuleError.rulesTooDeep
+            }
+            // The rules are numbered from one, with none left out.
+            var id = 1
+            while let rule = rule(with: id) {
+                if let list = rule as? IncludeOnlyRule {
+                    try list.collectPatterns(self, into: RegExpSourceList())
+                }
+                id += 1
+            }
+            rootID = result
+            return result
+        } catch {
+            unusable = error
+            throw error
         }
-        let result = ruleFactory.getCompiledRuleID(
-            root,
-            helper: self,
-            repository: grammar.repository
-        )
-        rootID = result
-        _ = getInjections()
-        return result
     }
 
     public func makeLineTokens(
@@ -285,13 +311,13 @@ public final class Grammar:
     /// The boolean is true only for the first line, matching `_tokenize`.
     public func stateForTokenizingLine(
         previousState: StateStackImpl?
-    ) -> (state: StateStackImpl, isFirstLine: Bool) {
+    ) throws -> (state: StateStackImpl, isFirstLine: Bool) {
         if let previousState, previousState !== StateStackImpl.NULL {
             return (previousState.resettingLinePositions(), false)
         }
 
-        let rootRuleID = prepareForTokenization()
-        let rootScopeName = getRule(rootRuleID).getName(
+        let rootRuleID = try prepareForTokenization()
+        let rootScopeName = try getRule(rootRuleID).getName(
             lineText: nil,
             captureIndices: nil
         )
@@ -388,9 +414,9 @@ public final class Grammar:
     }
 
     /// Compatibility spelling matching `vscode-textmate`.
-    public func getRule(_ ruleID: RuleID) -> Rule {
+    public func getRule(_ ruleID: RuleID) throws -> Rule {
         guard let result = rule(with: ruleID) else {
-            preconditionFailure("No compiled TextMate rule for id \(ruleID)")
+            throw TextMateRuleError.missingRule(ruleID)
         }
         return result
     }

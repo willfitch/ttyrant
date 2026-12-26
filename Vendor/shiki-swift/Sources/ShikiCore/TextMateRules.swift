@@ -29,6 +29,14 @@ public enum TextMateRuleError: Error, Equatable, CustomStringConvertible {
     case unsupportedCaptureRuleOperation
     case disposedCompiledRule
     case invalidScannerPatternIndex(Int)
+    // TTYrant: what ended the process, and is found and thrown now.
+    /// A rule that only lists others is in its own list, by whatever way.
+    case includeLoop(RuleID)
+    /// Such rules are in each other deeper than `RegExpSourceList.mostLists`.
+    case listsTooDeep
+    /// Rules are in each other deeper than `RuleFactory.mostRulesInside`.
+    case rulesTooDeep
+    case missingRoot
 
     public var description: String {
         switch self {
@@ -42,6 +50,14 @@ public enum TextMateRuleError: Error, Equatable, CustomStringConvertible {
             "The compiled TextMate rule has been disposed"
         case let .invalidScannerPatternIndex(index):
             "The Oniguruma scanner returned invalid pattern index \(index)"
+        case let .includeLoop(ruleID):
+            "Rule \(ruleID) only lists other rules, and is in its own list"
+        case .listsTooDeep:
+            "Rules that only list other rules are too deep in each other"
+        case .rulesTooDeep:
+            "Rules are too deep in each other"
+        case .missingRoot:
+            "The grammar has no $self rule"
         }
     }
 }
@@ -529,6 +545,12 @@ public final class RegExpSourceList {
 
     public init() {}
 
+    // TTYrant: the rules that only list others, on the way down to here.
+    // Following them went on until the stack was used up when one was in
+    // its own list. Real grammars have 11 in each other at most.
+    public static let mostLists = 64
+    var openLists: [RuleID] = []
+
     public var count: Int { items.count }
 
     public func dispose() {
@@ -911,6 +933,15 @@ public final class IncludeOnlyRule: Rule, RuleWithPatterns {
         _ grammar: any TextMateRuleRegistry,
         into output: RegExpSourceList
     ) throws {
+        // TTYrant: see `RegExpSourceList.openLists`.
+        guard !output.openLists.contains(id) else {
+            throw TextMateRuleError.includeLoop(id)
+        }
+        guard output.openLists.count < RegExpSourceList.mostLists else {
+            throw TextMateRuleError.listsTooDeep
+        }
+        output.openLists.append(id)
+        defer { output.openLists.removeLast() }
         for pattern in patterns {
             guard let rule = grammar.rule(with: pattern) else {
                 throw TextMateRuleError.missingRule(pattern)
@@ -1060,7 +1091,7 @@ public final class BeginEndRule: Rule, RuleWithPatterns {
         }
 
         guard let cachedCompiledPatterns else {
-            preconditionFailure("Compiled pattern list was not initialized")
+            throw TextMateRuleError.disposedCompiledRule
         }
         if endSource.hasBackReferences {
             guard let endRegexSource else {
@@ -1195,14 +1226,14 @@ public final class BeginWhileRule: Rule, RuleWithPatterns {
 
     private func compiledWhilePatterns(
         endRegexSource: String?
-    ) -> RegExpSourceList {
+    ) throws -> RegExpSourceList {
         if cachedCompiledWhilePatterns == nil {
             let result = RegExpSourceList()
             result.push(whileSource.hasBackReferences ? whileSource.clone() : whileSource)
             cachedCompiledWhilePatterns = result
         }
         guard let cachedCompiledWhilePatterns else {
-            preconditionFailure("Compiled while pattern list was not initialized")
+            throw TextMateRuleError.disposedCompiledRule
         }
         if whileSource.hasBackReferences {
             cachedCompiledWhilePatterns.setSource(
@@ -1235,6 +1266,15 @@ public final class RuleFactory {
     /// Raw inputs of aggregate rules compiled while some includes were missing.
     /// They are recompiled when a new grammar is registered.
     private var incompletePatternInputs: [RuleID: (patterns: [RawRule]?, repository: RawRepository)] = [:]
+
+    // TTYrant: a rule inside a rule is compiled by calling this again, which
+    // used up the stack for a long chain of them: on 8 MB between 1,000 and
+    // 1,500 in a debug build. Past `mostRulesInside` a rule is left empty,
+    // and `isTooDeep` says so. Real grammars go 41 deep at most.
+    public static let mostRulesInside = 400
+    private var rulesInside = 0
+    public private(set) var isTooDeep = false
+    public private(set) var deepestRulesInside = 0
 
     public init() {}
 
@@ -1321,6 +1361,19 @@ public final class RuleFactory {
             // Register before descending so self-recursive includes terminate.
             cache[identity] = id
             retainedIdentities[identity] = descriptor.compilerIdentityOwner
+            rulesInside += 1
+            deepestRulesInside = max(deepestRulesInside, rulesInside)
+            defer { rulesInside -= 1 }
+            guard rulesInside <= Self.mostRulesInside else {
+                isTooDeep = true
+                return IncludeOnlyRule(
+                    location: descriptor.location,
+                    id: id,
+                    name: nil,
+                    contentName: nil,
+                    compiledPatterns: CompilePatternsResult(patterns: [], hasMissingPatterns: false)
+                )
+            }
             return compileDescriptor(
                 descriptor,
                 id: id,
