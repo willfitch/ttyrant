@@ -177,16 +177,6 @@ public struct ParsedThemeRule: Equatable, Sendable {
     }
 }
 
-/// Parses a raw Shiki theme's `settings` array exactly as `vscode-textmate` does.
-public func parseTheme(_ source: ShikiTheme?) -> [ParsedThemeRule] {
-    parseThemeSettings(source?.settings)
-}
-
-/// Parses a normalized Shiki theme's TextMate settings.
-public func parseTheme(_ source: ShikiResolvedTheme) -> [ParsedThemeRule] {
-    parseThemeSettings(source.settings)
-}
-
 /// Converts TextMate font-style bits to their source spelling.
 public func fontStyleToString(_ fontStyle: FontStyle) -> String {
     fontStyle.description
@@ -464,34 +454,11 @@ public final class Theme {
         self.root = root
     }
 
-    public static func createFromRawTheme(
-        _ source: ShikiTheme?,
-        colorMap: [String?]? = nil
-    ) throws -> Theme {
-        try createFromParsedTheme(parseTheme(source), colorMap: colorMap)
-    }
-
-    /// Compatibility overload for Shiki's already normalized theme model.
-    public static func createFromRawTheme(
-        _ source: ShikiResolvedTheme,
-        colorMap: [String?]? = nil
-    ) throws -> Theme {
-        try createFromParsedTheme(parseTheme(source), colorMap: colorMap)
-    }
-
     public static func createFromParsedTheme(
         _ source: [ParsedThemeRule],
         colorMap frozenColorMap: [String?]? = nil
     ) throws -> Theme {
         try resolveParsedThemeRules(source, frozenColorMap)
-    }
-
-    /// Compiles an already normalized Shiki theme.
-    public static func create(
-        from source: ShikiResolvedTheme,
-        colorMap: [String?]? = nil
-    ) throws -> Theme {
-        try createFromParsedTheme(parseTheme(source), colorMap: colorMap)
     }
 
     public func getColorMap() -> [String?] {
@@ -534,81 +501,6 @@ public final class Theme {
 
 /// A discoverable native spelling for `vscode-textmate`'s `Theme` type.
 public typealias TextMateTheme = Theme
-
-public extension ShikiResolvedTheme {
-    /// Compiles this resolved theme into the synchronous TextMate matcher.
-    func compile(colorMap: [String?]? = nil) throws -> TextMateTheme {
-        try Theme.create(from: self, colorMap: colorMap)
-    }
-}
-
-private func parseThemeSettings(_ settings: [ShikiThemeRule]?) -> [ParsedThemeRule] {
-    guard let settings else {
-        return []
-    }
-
-    var result: [ParsedThemeRule] = []
-    for (index, entry) in settings.enumerated() {
-        guard let tokenSettings = entry.settings else {
-            continue
-        }
-
-        let scopes: [String]
-        switch entry.scope {
-        case let .string(scope):
-            let withoutLeadingCommas = scope.drop { $0 == "," }
-            let cleaned = withoutLeadingCommas.dropLastWhile { $0 == "," }
-            scopes = String(cleaned).components(separatedBy: ",")
-        case let .array(scopeList):
-            scopes = scopeList
-        case nil:
-            scopes = [""]
-        }
-
-        var fontStyle: FontStyle = .notSet
-        if let sourceFontStyle = tokenSettings.fontStyle {
-            fontStyle = .none
-            for segment in sourceFontStyle.components(separatedBy: " ") {
-                switch segment {
-                case "italic": fontStyle.insert(.italic)
-                case "bold": fontStyle.insert(.bold)
-                case "underline": fontStyle.insert(.underline)
-                case "strikethrough": fontStyle.insert(.strikethrough)
-                default: break
-                }
-            }
-        }
-
-        let foreground = tokenSettings.foreground.flatMap { color in
-            isValidHexColor(color) ? color : nil
-        }
-        let background = tokenSettings.background.flatMap { color in
-            isValidHexColor(color) ? color : nil
-        }
-
-        for sourceScope in scopes {
-            let trimmedScope = sourceScope.trimmingCharacters(in: .whitespacesAndNewlines)
-            let segments = trimmedScope.components(separatedBy: " ")
-            let scope = segments.last ?? ""
-            let parentScopes: [String]? = segments.count > 1
-                ? Array(segments.dropLast().reversed())
-                : nil
-
-            result.append(
-                ParsedThemeRule(
-                    scope,
-                    parentScopes,
-                    index,
-                    fontStyle,
-                    foreground,
-                    background
-                )
-            )
-        }
-    }
-
-    return result
-}
 
 private func resolveParsedThemeRules(
     _ source: [ParsedThemeRule],
